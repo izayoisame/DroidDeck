@@ -16,14 +16,15 @@ class OnboardingTest {
     @Before fun fresh() = Onboarding.resetProgress()
 
     @Test fun everythingReadyShowsNothing() {
-        val rows = Onboarding.rows(emptyMap(), emptyMap(), Facts())
+        val rows = Onboarding.rows(emptyMap(), emptyMap(), Facts(runtime = true, proton = true, steam = false))
+        assertEquals(listOf(Step.RUNTIME, Step.PROTON), rows.map { it.step })
         assertFalse(Onboarding.pending(rows))
         assertEquals(100, Onboarding.overall(rows))
     }
 
     @Test fun stepsAreActiveFailedOrWaiting() {
         val rows = Onboarding.rows(mapOf(Step.RUNTIME to Progress("x", 50)), mapOf(Step.PROTON to "no"), none)
-        assertEquals(listOf(State.ACTIVE, State.FAILED, State.WAITING), rows.map { it.state })
+        assertEquals(listOf(State.ACTIVE, State.FAILED), rows.map { it.state })
         assertTrue(Onboarding.pending(rows))
     }
 
@@ -34,7 +35,7 @@ class OnboardingTest {
 
     @Test fun overallWeighsDownloadsBySize() {
         val rows = Onboarding.rows(mapOf(Step.RUNTIME to Progress("x", 50)), emptyMap(), Facts(runtime = false))
-        assertEquals(10 + 30 + 50, Onboarding.overall(rows))
+        assertEquals(15 + 70, Onboarding.overall(rows))
     }
 
     @Test fun overallNeverGoesBackwardsWhileStepsHandOver() {
@@ -50,17 +51,17 @@ class OnboardingTest {
         Onboarding.overall(Onboarding.rows(mapOf(Step.RUNTIME to Progress("x", 90)), emptyMap(), Facts(runtime = false)))
         assertEquals(100, Onboarding.overall(Onboarding.rows(emptyMap(), emptyMap(), Facts())))
         val again = Onboarding.rows(mapOf(Step.RUNTIME to Progress("x", 10)), emptyMap(), Facts(runtime = false))
-        assertEquals(2 + 30 + 50, Onboarding.overall(again))
+        assertEquals(3 + 70, Onboarding.overall(again))
     }
 
     @Test fun settlingWithEverythingReadyStartsTheNextAttemptFromZero() {
         Onboarding.overall(Onboarding.rows(mapOf(Step.RUNTIME to Progress("x", 90)), emptyMap(), Facts(runtime = false)))
         Onboarding.active.value = emptyMap()
         Onboarding.failed.value = emptyMap()
-        Onboarding.facts.value = Facts()
+        Onboarding.facts.value = Facts(runtime = true, proton = true, steam = false)
         Onboarding.settle()
         val again = Onboarding.rows(mapOf(Step.RUNTIME to Progress("x", 10)), emptyMap(), Facts(runtime = false))
-        assertEquals(2 + 30 + 50, Onboarding.overall(again))
+        assertEquals(3 + 70, Onboarding.overall(again))
     }
 
     @Test fun reportingClearsAPriorFailure() {

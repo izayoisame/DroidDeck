@@ -30,6 +30,19 @@ object NoSteamLaunch {
         GameEnvironment.gameNoSteam(GameEnvironmentStore.read(context), (appId and 0xFFFFFFFFL).toString())
     }.getOrDefault(false)
 
+    fun steamInstalled(context: Context): Boolean = !SteamClientPrefetch.installPending(context)
+
+    fun supportsDefaultWithoutSteam(game: Library.SteamGame): Boolean =
+        game.library == Library.EPIC_LAUNCHER ||
+            game.library == Library.BATTLENET_LAUNCHER ||
+            (game.library == Library.ADDED && game.appId < 0)
+
+    fun shouldLaunchWithoutSteam(context: Context, game: Library.SteamGame): Boolean =
+        enabled(context, game) || (supportsDefaultWithoutSteam(game) && !steamInstalled(context))
+
+    fun shouldLaunchWithoutSteam(context: Context, appId: Long): Boolean =
+        enabled(context, appId) || ((appId and 0x80000000L) != 0L && !steamInstalled(context))
+
     fun scopeOf(program: String?, args: List<String>, battleNetTitle: (String) -> String? = { null }): String? = when (program) {
         EPIC -> EpicClient.shortcutAppId.toString()
         BATTLENET -> args.getOrNull(args.indexOf("launch") + 1)?.takeIf { args.contains("launch") }?.let(battleNetTitle)

@@ -204,6 +204,22 @@ class DroidDeckProtonDefaultTest(unittest.TestCase):
         self.assertEqual(newest, "b")
         self.assertEqual(gone, {OLD["name"]})
 
+    def test_sync_state_without_steam_picks_droiddeck_proton_and_honors_requests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            default = COMPAT["sync_state_without_steam"]([NEW, GE], directory=str(directory))
+            state = json.loads((directory / "state.json").read_text())
+            self.assertEqual(default, NEW["name"])
+            self.assertEqual(state["default"], NEW["name"])
+            self.assertEqual(state["tools"], [NEW, GE])
+
+            (directory / "request.json").write_text(json.dumps({"seq": 2, "valve": False, "dir": GE["dir"]}))
+            default = COMPAT["sync_state_without_steam"]([NEW, GE], directory=str(directory))
+            state = json.loads((directory / "state.json").read_text())
+            self.assertEqual(default, GE["name"])
+            self.assertEqual(state["default"], GE["name"])
+            self.assertEqual(state["applied"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

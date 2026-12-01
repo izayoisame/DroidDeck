@@ -177,7 +177,6 @@ internal class ProtonMenu(
                     Operation.checking.set(false)
                 }
                 ensureAutoUpdates()
-                ensureSteamClient()
             }
             if (!published) Operation.checking.set(false)
         }, "proton-updates").start()
