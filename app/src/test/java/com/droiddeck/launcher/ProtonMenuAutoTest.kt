@@ -357,4 +357,42 @@ class ProtonMenuAutoTest {
         }
         return session
     }
+
+    @Test fun protonExperimentalCanBeInstalledAndRemovedFromTheProtonMenu() {
+        val id = com.droiddeck.launcher.runtime.DesktopCatalog.PROTON_SEED_ID
+        val name = com.droiddeck.launcher.runtime.DesktopCatalog.PROTON_SEED_NAME
+        val depot = File(LinuxRuntime.rootDir(activity), "root/.local/share/Steam/steamapps/common/$name")
+        var installedByMenu = false
+        var removedByMenu = false
+        menu.seedInstaller = { progress ->
+            installedByMenu = true
+            progress("Installing", 50)
+            File(depot, "files/lib/wine").mkdirs()
+            File(depot, "proton").writeText("#!/bin/sh\n")
+            null
+        }
+        menu.seedRemover = { dir ->
+            removedByMenu = (dir == name)
+            depot.deleteRecursively()
+        }
+
+        menu.refreshProtons()
+        val before = menu.protonRows.first { it.id == id }
+        assertTrue(before.available)
+        assertTrue(before.installedAll.isEmpty())
+
+        menu.installProton(id)
+        waitUntil { menu.protonBusyId == null }
+        assertTrue(installedByMenu)
+        val afterInstall = menu.protonRows.first { it.id == id }
+        assertFalse(afterInstall.available)
+        assertEquals(listOf(name), afterInstall.installedAll)
+
+        menu.removeProton(id, name)
+        waitUntil { menu.protonBusyId == null }
+        assertTrue(removedByMenu)
+        val afterRemove = menu.protonRows.first { it.id == id }
+        assertTrue(afterRemove.available)
+        assertTrue(afterRemove.installedAll.isEmpty())
+    }
 }

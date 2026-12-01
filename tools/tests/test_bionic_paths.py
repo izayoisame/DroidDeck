@@ -135,6 +135,25 @@ class LaunchLog(unittest.TestCase):
         self.assertIn('DXVK_LOG_PATH|VKD3D_LOG_FILE|MESA_LOG_FILE) ;;', text)
         self.assertIn('DXVK_LOG_PATH=${DXVK_LOG_PATH:-$COMPAT}', text)
 
+    def test_locale_is_preserved_instead_of_overwritten_with_en_us(self):
+        text = LAUNCH.read_text()
+        self.assertIn('TZ|LANG|LANGUAGE|LC_ALL|LC_CTYPE) ;;', text)
+        self.assertIn('case "${LANG:-}" in ""|C|C.UTF-8|C.utf8|POSIX) LANG=en_US.UTF-8 ;; esac', text)
+        compat = load('steam-compatibility')
+        tool = self.root / 'DroidDeck-Bionic-12.8'
+        launch = tool / 'bionic/launch.sh'
+        launch.parent.mkdir(parents=True)
+        launch.write_text(
+            '#!/system/bin/sh\n'
+            '    WINE_OFFSCREEN_CHECK_MS|WINE_CPU_TOPOLOGY|WINE_LARGE_ADDRESS_AWARE|WINESTEAMNOEXEC|TZ) ;;\n'
+            'export HOME=$COMPAT WINEPREFIX=$COMPAT/pfx TMPDIR=$ROOTFS/tmp LANG=en_US.UTF-8 DISPLAY=${DISPLAY:-:0}\n'
+        )
+        self.assertTrue(compat.patch_bionic_locale(str(tool)))
+        patched = launch.read_text()
+        self.assertIn('TZ|LANG|LANGUAGE|LC_ALL|LC_CTYPE) ;;', patched)
+        self.assertIn('case "${LANG:-}" in ""|C|C.UTF-8|C.utf8|POSIX) LANG=en_US.UTF-8 ;; esac', patched)
+        self.assertFalse(compat.patch_bionic_locale(str(tool)))
+
 
 class StorePaths(unittest.TestCase):
     def setUp(self):

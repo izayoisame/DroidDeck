@@ -989,12 +989,10 @@ class SessionService : Service() {
         guest.add("USER=root")
         guest.add("PATH=" + LinuxRuntime.GUEST_PATH)
         guest.add("TERM=xterm-256color")
+        val appLocale = com.droiddeck.launcher.core.AppLanguage.effective(this)
+        guest.add("LANG=" + DesktopLocale.lang(appLocale))
         if (SessionState.mode == MODE_DESKTOP) {
-            val appLocale = com.droiddeck.launcher.core.AppLanguage.effective(this)
-            guest.add("LANG=" + DesktopLocale.lang(appLocale))
             DesktopLocale.language(appLocale)?.let { guest.add("LANGUAGE=$it") }
-        } else {
-            guest.add("LANG=C.UTF-8")
         }
         guest.add("DD_STEAM_LANGUAGE=" + SteamLanguage.forLocale(
             com.droiddeck.launcher.core.AppLanguage.effective(this),

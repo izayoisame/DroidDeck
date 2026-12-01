@@ -108,9 +108,64 @@ object DesktopCatalog {
     fun installed(context: Context, id: String): String? =
         FileUtils.readString(marker(context, id))?.trim()?.takeIf { it.isNotEmpty() }
 
-    fun protonSeedNeeded(context: Context): Boolean =
-        installed(context, PROTON_SEED_ID) == null &&
-            !File(LinuxRuntime.rootDir(context), "root/.local/share/Steam/steamapps/appmanifest_4427310.acf").isFile
+    const val PROTON_SEED_NAME = "Proton Experimental (ARM64)"
+    const val PROTON_SEED_APPID = "4427310"
+    private const val PROTON_ARM64_TOOL = "droiddeck-proton-arm64"
+    private const val PROTON_11_NAME = "Proton 11.0 (ARM64)"
+
+    fun protonSeedNeeded(context: Context): Boolean = false
+
+    fun protonSeedInstalled(context: Context): Boolean {
+        val defaultDir = File(LinuxRuntime.rootDir(context), "root/.local/share/Steam/steamapps/common/$PROTON_SEED_NAME")
+        if (com.droiddeck.launcher.session.ComponentsManager.isProtonTree(defaultDir)) return true
+        return com.droiddeck.launcher.session.ComponentsManager.protons(context)
+            .any { it.valve && it.dir.name == PROTON_SEED_NAME }
+    }
+
+    fun installProtonSeed(context: Context, onProgress: (String, Int) -> Unit): String? {
+        if (com.droiddeck.launcher.session.SessionState.running) return context.getString(R.string.pextra_stop_session)
+        if (!LinuxRuntime.isInstalled(context)) return context.getString(R.string.user_apps_runtime_required)
+        onProgress(context.getString(R.string.pextra_downloading, PROTON_SEED_NAME, ""), -1)
+        val entry = fetch(STEAM_SEED_URL)?.firstOrNull { it.id == PROTON_SEED_ID }
+            ?: return context.getString(R.string.pextra_download_failed)
+        val problem = install(context, entry, LinuxRuntimeInstaller.ProgressListener { stage, percent ->
+            onProgress(stage, percent)
+        })
+        if (problem != null) return problem
+        onProgress(context.getString(R.string.pextra_installing, PROTON_SEED_NAME), -1)
+        com.droiddeck.launcher.session.ProtonExtras.runSteamCompatibility(context)
+        return null
+    }
+
+    fun removeProtonSeed(context: Context, dirName: String = PROTON_SEED_NAME): Boolean {
+        if (com.droiddeck.launcher.session.SessionState.running) return false
+        val root = LinuxRuntime.rootDir(context)
+        val steam = File(root, "root/.local/share/Steam")
+        val targets = LinkedHashSet<File>()
+        com.droiddeck.launcher.session.ComponentsManager.protons(context)
+            .filter { it.valve && it.dir.name == dirName }
+            .forEach { targets.add(it.dir) }
+        File(steam, "steamapps/common/$dirName").takeIf { it.exists() || java.nio.file.Files.isSymbolicLink(it.toPath()) }
+            ?.let { targets.add(it) }
+        for (dir in targets) {
+            FileUtils.delete(dir)
+            val steamapps = dir.parentFile?.parentFile
+            if (steamapps != null && steamapps.name == "steamapps") {
+                File(steamapps, "appmanifest_$PROTON_SEED_APPID.acf").delete()
+            }
+        }
+        File(steam, "steamapps/appmanifest_$PROTON_SEED_APPID.acf").delete()
+        marker(context, PROTON_SEED_ID).delete()
+        journal(root, PROTON_SEED_ID).delete()
+        val hasProton11 = com.droiddeck.launcher.session.ComponentsManager.protons(context)
+            .any { it.valve && it.dir.name == PROTON_11_NAME }
+        if (!hasProton11) {
+            FileUtils.delete(File(steam, "compatibilitytools.d/$PROTON_ARM64_TOOL"))
+        }
+        com.droiddeck.launcher.session.ComponentsManager.forgetProton(context, dirName)
+        com.droiddeck.launcher.session.ProtonExtras.runSteamCompatibility(context)
+        return !protonSeedInstalled(context)
+    }
 
     const val DESKTOP_ID = "desktop-kde"
     const val EMULATORS_ID = "emulators"

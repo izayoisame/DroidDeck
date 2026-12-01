@@ -889,7 +889,7 @@ class ToolDownloadTest(unittest.TestCase):
         self.running[0] = False
         self.now[0] += 60
         self.helper.ensure_tools()
-        self.assertEqual(len(page.calls), 4)
+        self.assertEqual(len(page.calls), 3)
 
     def test_an_install_falls_back_to_the_steam_url(self):
         for app in ("4427310", "1628350", "4183110"):

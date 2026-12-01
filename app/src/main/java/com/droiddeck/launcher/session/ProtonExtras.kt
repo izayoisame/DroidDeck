@@ -387,6 +387,26 @@ object ProtonExtras {
         }
     }
 
+    internal fun runSteamCompatibility(context: Context): Int {
+        if (!LinuxRuntime.isInstalled(context)) return 0
+        return try {
+            val root = LinuxRuntime.rootDir(context)
+            LinuxRuntime.writeAccounts(context)
+            SessionFiles.stage(context, root)
+            val guest = listOf(
+                "/usr/bin/env", "-i", "HOME=/root", "USER=root", "PATH=/usr/local/bin:/usr/bin:/bin",
+                "LANG=C.UTF-8", "XDG_DATA_HOME=/root/.local/share",
+                "/usr/local/bin/steam-compatibility", "/root/.local/share/Steam",
+            )
+            val child = guestProcess(context, guest).start()
+            child.inputStream.bufferedReader().useLines { lines -> lines.forEach { Log.i(TAG, it) } }
+            child.waitFor()
+        } catch (e: Exception) {
+            Log.w(TAG, "steam-compatibility", e)
+            -1
+        }
+    }
+
     internal fun guestProcess(context: Context, guest: List<String>): ProcessBuilder {
         val root = LinuxRuntime.rootDir(context)
         val runtimeDir = File(context.filesDir, ".proton-install-rt").apply { mkdirs() }

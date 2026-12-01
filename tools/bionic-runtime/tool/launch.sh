@@ -41,7 +41,7 @@ for v in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do
     DD_SYNC|DD_FSYNC_FIRST|DD_SYNC_FALLBACK|PROTON_NO_ESYNC|PROTON_NO_FSYNC|PROTON_NO_NTSYNC|WINEESYNC) ;;
     PROTON_USE_D7VK) ;;
     XODUS_*|RUST_LOG) ;;
-    WINE_OFFSCREEN_CHECK_MS|WINE_CPU_TOPOLOGY|WINE_LARGE_ADDRESS_AWARE|WINESTEAMNOEXEC|TZ) ;;
+    WINE_OFFSCREEN_CHECK_MS|WINE_CPU_TOPOLOGY|WINE_LARGE_ADDRESS_AWARE|WINESTEAMNOEXEC|TZ|LANG|LANGUAGE|LC_ALL|LC_CTYPE) ;;
     DXVK_LOG_LEVEL|DXVK_HDR|VKD3D_DEBUG|VKD3D_SHADER_DEBUG) ;;
     DXVK_LOG_PATH|VKD3D_LOG_FILE|MESA_LOG_FILE) ;;
     DROIDDECK_GPU_LOAD|DROIDDECK_GPU_LOAD_DIR|DROIDDECK_VRAM_CAP|DROIDDECK_VRAM_CAP_MB|DROIDDECK_DISPLAY_DRIVER) ;;
@@ -53,7 +53,8 @@ done
 export PATH=/system/bin:/system/xbin
 # DISPLAY: the X server Steam gives games. DroidDeck's gamescope runs two (Steam's UI on :0, games on
 # STEAM_GAME_DISPLAY_0), so Steam's menus do not take X focus from the game.
-export HOME=$COMPAT WINEPREFIX=$COMPAT/pfx TMPDIR=$ROOTFS/tmp LANG=en_US.UTF-8 DISPLAY=${DISPLAY:-:0}
+case "${LANG:-}" in ""|C|C.UTF-8|C.utf8|POSIX) LANG=en_US.UTF-8 ;; esac
+export HOME=$COMPAT WINEPREFIX=$COMPAT/pfx TMPDIR=$ROOTFS/tmp LANG DISPLAY=${DISPLAY:-:0}
 # Proton's user name: the same C:\users\steamuser (saves, settings) as DroidDeck-Proton in a shared prefix
 export USER=steamuser LOGNAME=steamuser
 

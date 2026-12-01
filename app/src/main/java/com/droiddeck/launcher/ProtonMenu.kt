@@ -50,8 +50,34 @@ internal class ProtonMenu(
     @VisibleForTesting internal var experimentalRefresh: () -> List<ExperimentalProtons.Release>? = { ExperimentalProtons.refresh(activity) }
     @VisibleForTesting internal var installer: (ProtonExtras.Tool, (String, Int) -> Unit) -> String? =
         { tool, progress -> ProtonExtras.install(activity, tool, progress) }
+    @VisibleForTesting internal var seedInstaller: ((String, Int) -> Unit) -> String? =
+        { progress -> com.droiddeck.launcher.runtime.DesktopCatalog.installProtonSeed(activity, progress) }
+    @VisibleForTesting internal var seedRemover: (String) -> Boolean =
+        { dir -> com.droiddeck.launcher.runtime.DesktopCatalog.removeProtonSeed(activity, dir) }
 
     fun installProton(id: String, automatic: Boolean = false) {
+        if (id == com.droiddeck.launcher.runtime.DesktopCatalog.PROTON_SEED_ID) {
+            if (protonBusyId != null || ProtonExtras.installInProgress || SessionState.running) return
+            protonBusyId = id
+            protonProblem = null
+            protonStage = activity.getString(R.string.store_starting)
+            protonPercent = -1
+            Thread({
+                val problem = runCatching {
+                    seedInstaller { label, value -> ui.post { protonStage = label; protonPercent = value } }
+                }.getOrElse { it.message ?: it.javaClass.simpleName }
+                ui.post {
+                    protonProblem = problem
+                    protonBusyId = null
+                    protonStage = null
+                    protonPercent = -1
+                    refreshProtons()
+                    if (problem != null) android.widget.Toast.makeText(activity, problem, android.widget.Toast.LENGTH_LONG).show()
+                    if (problem == null) onInstalled()
+                }
+            }, "install-proton-$id").start()
+            return
+        }
         val tool = ProtonExtras.tools.firstOrNull { it.id == id } ?: return
         if (protonBusyId != null || ProtonExtras.installInProgress || SessionState.running) return
         ProtonExtras.unqueue(activity, tool)
@@ -88,6 +114,24 @@ internal class ProtonMenu(
     }
 
     fun removeProton(id: String, dir: String? = null, older: Boolean = false) {
+        if (id == com.droiddeck.launcher.runtime.DesktopCatalog.PROTON_SEED_ID) {
+            if (protonBusyId != null || SessionState.running) return
+            val target = dir ?: com.droiddeck.launcher.runtime.DesktopCatalog.PROTON_SEED_NAME
+            protonBusyId = id
+            protonProblem = null
+            protonStage = activity.getString(R.string.main_removing_named, target)
+            protonPercent = -1
+            Thread({
+                runCatching { seedRemover(target) }
+                ui.post {
+                    protonBusyId = null
+                    protonStage = null
+                    refreshProtons()
+                    onRemoved()
+                }
+            }, "remove-proton-$id").start()
+            return
+        }
         val tool = ProtonExtras.tools.firstOrNull { it.id == id } ?: return
         if (protonBusyId != null || SessionState.running) return
         protonBusyId = id
@@ -101,6 +145,7 @@ internal class ProtonMenu(
                 protonBusyId = null
                 protonStage = null
                 refreshProtons()
+                onRemoved()
             }
         }, "remove-proton-$id").start()
     }
@@ -143,6 +188,7 @@ internal class ProtonMenu(
                 protonBusyId = null
                 protonStage = null
                 refreshProtons()
+                onRemoved()
                 if (!removed) android.widget.Toast.makeText(activity, activity.getString(R.string.xproton_remove_failed, dir), android.widget.Toast.LENGTH_LONG).show()
             }
         }, "remove-proton-experimental").start()
@@ -156,10 +202,22 @@ internal class ProtonMenu(
 
     fun refreshProtons() {
         refreshExperimental()
+        val seedInstalled = if (com.droiddeck.launcher.runtime.DesktopCatalog.protonSeedInstalled(activity)) {
+            listOf(com.droiddeck.launcher.runtime.DesktopCatalog.PROTON_SEED_NAME)
+        } else {
+            emptyList()
+        }
         protonRows = ProtonExtras.offered(activity).map {
             val all = ProtonExtras.installedAll(activity, it)
             ProtonRow(it.id, it.name, all.lastOrNull(), ProtonExtras.queued(activity, it), all, ProtonExtras.update(activity, it))
-        }
+        } + ProtonRow(
+            com.droiddeck.launcher.runtime.DesktopCatalog.PROTON_SEED_ID,
+            com.droiddeck.launcher.runtime.DesktopCatalog.PROTON_SEED_NAME,
+            seedInstalled.lastOrNull(),
+            queued = false,
+            installedAll = seedInstalled,
+            update = null,
+        )
     }
 
     fun checkUpdates(force: Boolean = false) {

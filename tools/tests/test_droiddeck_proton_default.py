@@ -220,6 +220,22 @@ class DroidDeckProtonDefaultTest(unittest.TestCase):
             self.assertEqual(state["default"], GE["name"])
             self.assertEqual(state["applied"], 2)
 
+    def test_removing_proton_experimental_falls_back_to_installed_proton(self):
+        default, mapping, state = self.run_default(
+            {"default": TOOL, "source": "app", "written": TOOL, "tools": [VALVE, NEW, GE]},
+            [("0", TOOL)],
+            [NEW, GE],
+        )
+        self.assertEqual((default, mapping), (NEW["name"], {"0": NEW["name"]}))
+        self.assertEqual(state["source"], "fallback")
+        default, mapping, state = self.run_default(
+            {"default": TOOL, "source": "app", "written": TOOL, "tools": [VALVE, GE]},
+            [("0", TOOL)],
+            [GE],
+        )
+        self.assertEqual((default, mapping), (GE["name"], {"0": GE["name"]}))
+        self.assertEqual(state["source"], "fallback")
+
 
 if __name__ == "__main__":
     unittest.main()

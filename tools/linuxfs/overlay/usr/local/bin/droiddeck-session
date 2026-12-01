@@ -1169,51 +1169,6 @@ case $mode in
         "${DD_X64_HOME:-$HOME/.droiddeck-x64}/.local/share/Steam" &&
         echo "$DD_SHADER_PRECACHE" > "$HOME/.dd-shader-precache-applied" || true
     fi
-    if [ "$steam_x64" = 0 ] && [ ! -f "$steam_root/steamapps/appmanifest_4427310.acf" ]; then
-      step "asking the client to fetch the ARM64 Proton"
-      set -- "$@" steam://install/4427310
-      (
-        _dd_acf="$steam_root/steamapps/appmanifest_4427310.acf"
-        for _ in $(seq 1 360); do
-          sleep 10
-          if grep -q '"StateFlags"[[:space:]]*"4"' "$_dd_acf" 2>/dev/null; then
-            sleep 10
-            steam-compatibility "$steam_root" >/dev/null 2>&1 || true
-            step "compatibility layer installed: restarting the Steam client once"
-            : > "$HOME/.dd-restart-once"
-            "${steam_client[@]}" -shutdown >/dev/null 2>&1 || true
-            exit 0
-          fi
-        done
-      ) &
-      if ! grep -q '"RememberPassword"[[:space:]]*"1"' "$steam_root/config/loginusers.vdf" 2>/dev/null; then
-        (
-          _dd_acf="$steam_root/steamapps/appmanifest_4427310.acf"
-          _dd_conn="$steam_root/logs/connection_log.txt"
-          _dd_cons="$steam_root/logs/console_log.txt"
-          _dd_from=$(stat -c %s "$_dd_conn" 2>/dev/null || echo 0)
-          _dd_cfrom=$(stat -c %s "$_dd_cons" 2>/dev/null || echo 0)
-          for _ in $(seq 1 180); do
-            sleep 10
-            [ -f "$_dd_acf" ] && exit 0
-            if tail -c +$((_dd_from + 1)) "$_dd_conn" 2>/dev/null | grep -q "RecvMsgClientLogOnResponse() : processing complete"; then
-              for _ in $(seq 1 45); do
-                tail -c +$((_dd_cfrom + 1)) "$_dd_cons" 2>/dev/null | grep -q "Waiting for compat in post-logon took" && break
-                sleep 2
-              done
-              for _dd_try in 1 2 3; do
-                sleep 10
-                [ -f "$_dd_acf" ] && exit 0
-                step "signed in: asking the client again for the ARM64 Proton (try $_dd_try of 3)"
-                "${steam_client[@]}" steam://install/4427310 >/dev/null 2>&1 || true
-                sleep 50
-              done
-              exit 0
-            fi
-          done
-        ) &
-      fi
-    fi
     [ -z "${DD_DESKTOP:-}" ] && (
       stretch=0 restore=0
       [ "${DD_STRETCHED:-0}" = 1 ] && stretch=1

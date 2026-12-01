@@ -1420,7 +1420,7 @@ class AppInfoTest(unittest.TestCase):
             (steam / "steamapps").mkdir()
             downloads = self.COMPAT["tool_downloads"]
             self.assertEqual(downloads(str(steam)), [
-                ("4427310", "install"), ("3127680", "install"), ("1628350", "install"), ("4183110", "install")])
+                ("3127680", "install"), ("1628350", "install"), ("4183110", "install")])
             self.manifest(steam, "4427310", flags="6")
             self.manifest(steam, "3127680", flags="1026")
             self.manifest(steam, "1628350", flags="4")
