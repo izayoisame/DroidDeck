@@ -695,6 +695,10 @@ BIONIC_LANG_EXPORT_NEW = (
     'case "${LANG:-}" in ""|C|C.UTF-8|C.utf8|POSIX) LANG=en_US.UTF-8 ;; esac\n'
     'export HOME=$COMPAT WINEPREFIX=$COMPAT/pfx TMPDIR=$ROOTFS/tmp LANG DISPLAY=${DISPLAY:-:0}'
 )
+BIONIC_LOCALE_FIX_KEEP = "    DROIDDECK_LOCALE_FIX|DROIDDECK_BIONIC_LOCALE|LOCALE_FIX_DISABLE) ;;"
+BIONIC_LOCALE_FIX_UNSET = '    *) unset "$v" 2>/dev/null ;;'
+BIONIC_LOCALE_FIX_PRELOAD = '[ -n "${DROIDDECK_LOCALE_FIX:-}" ] && [ -f "$DROIDDECK_LOCALE_FIX" ] && PRELOAD="$PRELOAD:$DROIDDECK_LOCALE_FIX"'
+BIONIC_LOCALE_FIX_WINE = 'wine_() { LD_LIBRARY_PATH=$LIBS LD_PRELOAD=$PRELOAD '
 
 
 def patch_bionic_locale(tool_dir):
@@ -706,11 +710,21 @@ def patch_bionic_locale(tool_dir):
             text = f.read()
     except OSError:
         return False
-    if BIONIC_LANG_EXPORT_OLD not in text:
-        return False
-    updated = text.replace(BIONIC_LANG_KEEP_OLD, BIONIC_LANG_KEEP_NEW, 1).replace(
-        BIONIC_LANG_EXPORT_OLD, BIONIC_LANG_EXPORT_NEW, 1
+    updated = text.replace(BIONIC_LANG_KEEP_NEW, BIONIC_LANG_KEEP_OLD, 1).replace(
+        BIONIC_LANG_EXPORT_NEW, BIONIC_LANG_EXPORT_OLD, 1
     )
+    if BIONIC_LOCALE_FIX_KEEP not in updated and BIONIC_LOCALE_FIX_UNSET in updated:
+        updated = updated.replace(
+            BIONIC_LOCALE_FIX_UNSET,
+            BIONIC_LOCALE_FIX_KEEP + "\n" + BIONIC_LOCALE_FIX_UNSET,
+            1,
+        )
+    if BIONIC_LOCALE_FIX_PRELOAD not in updated and BIONIC_LOCALE_FIX_WINE in updated:
+        updated = updated.replace(
+            BIONIC_LOCALE_FIX_WINE,
+            BIONIC_LOCALE_FIX_PRELOAD + "\n" + BIONIC_LOCALE_FIX_WINE,
+            1,
+        )
     if updated == text:
         return False
     try:

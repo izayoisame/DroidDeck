@@ -41,11 +41,12 @@ for v in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do
     DD_SYNC|DD_FSYNC_FIRST|DD_SYNC_FALLBACK|PROTON_NO_ESYNC|PROTON_NO_FSYNC|PROTON_NO_NTSYNC|WINEESYNC) ;;
     PROTON_USE_D7VK) ;;
     XODUS_*|RUST_LOG) ;;
-    WINE_OFFSCREEN_CHECK_MS|WINE_CPU_TOPOLOGY|WINE_LARGE_ADDRESS_AWARE|WINESTEAMNOEXEC|TZ|LANG|LANGUAGE|LC_ALL|LC_CTYPE) ;;
+    WINE_OFFSCREEN_CHECK_MS|WINE_CPU_TOPOLOGY|WINE_LARGE_ADDRESS_AWARE|WINESTEAMNOEXEC|TZ) ;;
     DXVK_LOG_LEVEL|DXVK_HDR|VKD3D_DEBUG|VKD3D_SHADER_DEBUG) ;;
     DXVK_LOG_PATH|VKD3D_LOG_FILE|MESA_LOG_FILE) ;;
     DROIDDECK_GPU_LOAD|DROIDDECK_GPU_LOAD_DIR|DROIDDECK_VRAM_CAP|DROIDDECK_VRAM_CAP_MB|DROIDDECK_DISPLAY_DRIVER) ;;
     DROIDDECK_GUEST_ROOT) ;;
+    DROIDDECK_LOCALE_FIX|DROIDDECK_BIONIC_LOCALE|LOCALE_FIX_DISABLE) ;;
     VKD3D_FEATURE_LEVEL|VKD3D_SHADER_MODEL|vk_x11_strict_image_count) ;;
     *) unset "$v" 2>/dev/null ;;
   esac
@@ -53,8 +54,7 @@ done
 export PATH=/system/bin:/system/xbin
 # DISPLAY: the X server Steam gives games. DroidDeck's gamescope runs two (Steam's UI on :0, games on
 # STEAM_GAME_DISPLAY_0), so Steam's menus do not take X focus from the game.
-case "${LANG:-}" in ""|C|C.UTF-8|C.utf8|POSIX) LANG=en_US.UTF-8 ;; esac
-export HOME=$COMPAT WINEPREFIX=$COMPAT/pfx TMPDIR=$ROOTFS/tmp LANG DISPLAY=${DISPLAY:-:0}
+export HOME=$COMPAT WINEPREFIX=$COMPAT/pfx TMPDIR=$ROOTFS/tmp LANG=en_US.UTF-8 DISPLAY=${DISPLAY:-:0}
 # Proton's user name: the same C:\users\steamuser (saves, settings) as DroidDeck-Proton in a shared prefix
 export USER=steamuser LOGNAME=steamuser
 
@@ -158,6 +158,7 @@ case "$KEEP" in *" mesa_glthread "*) ;; *) export mesa_glthread=false ;; esac
 # egl/ first: the layer's own lib/ carries a Wayland-only Mesa EGL of the same names, which winex11 cannot use
 LIBS=$PACK/egl:$F/lib:$PACK/lib:/system/lib64
 PRELOAD=$PACK/preload/libexecshim.so:$PACK/preload/libnotag.so:$PACK/preload/libfakeinput.so:$PACK/preload/libsteamshm.so
+[ -n "${DROIDDECK_LOCALE_FIX:-}" ] && [ -f "$DROIDDECK_LOCALE_FIX" ] && PRELOAD="$PRELOAD:$DROIDDECK_LOCALE_FIX"
 wine_() { LD_LIBRARY_PATH=$LIBS LD_PRELOAD=$PRELOAD "$LINKER" "$F/lib/wine/aarch64-unix/wine" "$@"; }
 wineserver_() { LD_LIBRARY_PATH=$LIBS LD_PRELOAD=$PRELOAD "$LINKER" "$F/bin/wineserver" "$@"; }
 

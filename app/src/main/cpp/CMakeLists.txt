@@ -40,6 +40,9 @@ add_library(gpuclock SHARED gpuclock/kgsl_clock.c gpuclock/kgsl_busy.c)
 
 add_library(termux SHARED termux/termux.c)
 
+add_library(locale_fix SHARED locale_fix/locale_fix.c)
+target_link_libraries(locale_fix dl)
+
 # An executable packaged as a library: the only place a targetSdk 29+ app may execute files from.
 add_library(ddexec SHARED ddexec/ddexec.c)
 target_compile_options(ddexec PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables)
