@@ -19,11 +19,7 @@ internal fun FrameGenMenu(
 ) {
     val context = LocalContext.current
     AnchoredMenu(host.open == "fg", onDismiss = { if (host.open == "fg") host.open = null }, title = stringResource(R.string.frame_gen_title)) { firstItemFocus ->
-        val need = when {
-            lossless.ready -> null
-            lossless.owned -> stringResource(R.string.lsfg_needs_install)
-            else -> stringResource(R.string.lsfg_needs_steam)
-        }
+        val need = if (lossless.ready) null else stringResource(R.string.lsfg_needs_install)
         @Composable
         fun item(m: FrameGen.Mode, enabled: Boolean = true, detail: String? = null, focus: FocusRequester? = null) =
             MenuItem(FrameGen.label(context, m), checked = mode == m, enabled = enabled, detail = detail, focusRequester = focus) {
@@ -40,13 +36,11 @@ internal fun FrameGenMenu(
         val lsfg = (2..4).map { FrameGen.Mode(FrameGen.ENGINE_LSFG, it) } +
             FrameGen.ADAPTIVE_TARGETS.map { FrameGen.Mode(FrameGen.ENGINE_LSFG, target = it) }
         lsfg.forEachIndexed { i, m -> item(m, enabled = lossless.ready, detail = need.takeIf { i == 0 }) }
-        if (lossless.owned) {
-            val using = when (lossless.source) {
-                Lossless.Source.STEAM -> stringResource(R.string.lsfg_using_steam)
-                Lossless.Source.IMPORT -> stringResource(R.string.lsfg_using_import)
-                Lossless.Source.NONE -> null
-            }
-            MenuItem(stringResource(R.string.lsfg_import), checked = false, detail = using) { host.open = null; onImportLossless() }
+        val using = when (lossless.source) {
+            Lossless.Source.STEAM -> stringResource(R.string.lsfg_using_steam)
+            Lossless.Source.IMPORT -> stringResource(R.string.lsfg_using_import)
+            Lossless.Source.NONE -> null
         }
+        MenuItem(stringResource(R.string.lsfg_import), checked = false, detail = using) { host.open = null; onImportLossless() }
     }
 }

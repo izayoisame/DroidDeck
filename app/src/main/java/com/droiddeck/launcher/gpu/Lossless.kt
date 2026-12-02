@@ -64,7 +64,6 @@ object Lossless {
 
     @Synchronized
     fun import(context: Context, dll: File): ImportResult {
-        if (!owned(context)) return ImportResult.NOT_OWNED
         return when (adopt(context, dll, Source.IMPORT)) {
             UNCHANGED -> ImportResult.UNCHANGED
             LsfgNative.STATUS_OK -> ImportResult.UPDATED

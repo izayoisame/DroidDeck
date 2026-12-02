@@ -40,9 +40,10 @@ class LosslessTest {
         assertTrue(Lossless.owned(context))
     }
 
-    @Test fun importIsRefusedWithoutOwnership() {
+    @Test fun importDoesNotRequireSteamOwnership() {
         val dll = File(context.cacheDir, "Lossless.dll").apply { writeText("not a dll") }
         assertFalse(Lossless.owned(context))
-        assertEquals(Lossless.ImportResult.NOT_OWNED, Lossless.import(context, dll))
+        val result = Lossless.import(context, dll)
+        assertTrue(result != Lossless.ImportResult.NOT_OWNED)
     }
 }
