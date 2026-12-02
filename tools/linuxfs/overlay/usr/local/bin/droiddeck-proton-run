@@ -599,7 +599,6 @@ def main(argv):
         os.chdir(target.start)
     except OSError:
         os.chdir(os.path.dirname(program))
-    compat()["patch_bionic_locale"](folder)
     entry = os.path.join(folder, command)
     os.execve(entry, [entry, verb] + arguments(program, args, desktop, target.compatdata), env)
 

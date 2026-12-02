@@ -990,12 +990,7 @@ class SessionService : Service() {
         guest.add("PATH=" + LinuxRuntime.GUEST_PATH)
         guest.add("TERM=xterm-256color")
         val appLocale = com.droiddeck.launcher.core.AppLanguage.effective(this)
-        val sessionLang = DesktopLocale.lang(appLocale)
-        guest.add("LANG=$sessionLang")
-        guest.add("DROIDDECK_BIONIC_LOCALE=$sessionLang")
-        File(applicationInfo.nativeLibraryDir, "liblocale_fix.so").takeIf { it.isFile }?.let {
-            guest.add("DROIDDECK_LOCALE_FIX=" + it.path)
-        }
+        guest.add("LANG=" + DesktopLocale.lang(appLocale))
         if (SessionState.mode == MODE_DESKTOP) {
             DesktopLocale.language(appLocale)?.let { guest.add("LANGUAGE=$it") }
         }

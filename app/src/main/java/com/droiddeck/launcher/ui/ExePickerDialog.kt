@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.InsertDriveFile
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.files.StorageRoot
 import com.droiddeck.launcher.files.StorageRoots
+import com.droiddeck.launcher.runtime.LinuxRuntime
 import com.droiddeck.launcher.stores.formatBytes
 import java.io.File
 
@@ -70,20 +72,37 @@ internal enum class PickKind(val extensions: Set<String>) {
     IMAGE(setOf("png", "jpg", "jpeg", "webp", "ico")),
 }
 
-internal class PickVolume(val root: File, val label: String, val removable: Boolean) {
+internal class PickVolume(val root: File, val label: String, val removable: Boolean, val linux: Boolean = false) {
     val free: Long get() = runCatching { StatFs(root.path).availableBytes }.getOrDefault(0L)
 }
 
 internal fun pickVolumes(context: Context): List<PickVolume> =
-    pickVolumes(Environment.getExternalStorageDirectory(), context.getString(R.string.games_internal), StorageRoots.list(context))
+    pickVolumes(
+        Environment.getExternalStorageDirectory(),
+        context.getString(R.string.games_internal),
+        StorageRoots.list(context),
+        linux = LinuxRuntime.rootDir(context).takeIf { it.isDirectory && File(it, "usr").isDirectory && it.canRead() },
+        linuxLabel = context.getString(R.string.fm_drive_linux),
+    )
 
-internal fun pickVolumes(internal: File, internalLabel: String, roots: List<StorageRoot>): List<PickVolume> {
+internal fun pickVolumes(
+    internal: File,
+    internalLabel: String,
+    roots: List<StorageRoot>,
+    linux: File? = null,
+    linuxLabel: String? = null,
+): List<PickVolume> {
     val internalPath = internal.absolutePath.trimEnd('/')
     fun overlapsInternal(path: String) = path == internalPath || path.startsWith("$internalPath/") || internalPath.startsWith("$path/")
-    return listOf(PickVolume(internal, internalLabel, removable = false)) +
+    val storage = listOf(PickVolume(internal, internalLabel, removable = false)) +
         roots.filter { it.readable && !overlapsInternal(it.dir.absolutePath.trimEnd('/')) }
             .map { PickVolume(it.dir, it.label, removable = true) }
             .distinctBy { it.root.absolutePath }
+    val linuxVolume = linux?.takeIf { !linuxLabel.isNullOrEmpty() }?.let { dir ->
+        if (storage.any { it.root.absolutePath == dir.absolutePath }) null
+        else PickVolume(dir, linuxLabel!!, removable = false, linux = true)
+    }
+    return storage + listOfNotNull(linuxVolume)
 }
 
 internal class PickFolder(val dir: File, val readable: Boolean)
@@ -147,7 +166,12 @@ internal fun ExePickerDialog(
                 if (dir == null) {
                     volumes.forEachIndexed { i, v ->
                         key(v.root.path) {
-                            PickerRow(if (v.removable) Icons.Outlined.SdCard else Icons.Outlined.Smartphone, v.label,
+                            val icon = when {
+                                v.linux -> Icons.Filled.Terminal
+                                v.removable -> Icons.Outlined.SdCard
+                                else -> Icons.Outlined.Smartphone
+                            }
+                            PickerRow(icon, v.label,
                                 stringResource(R.string.stores_target_free, formatBytes(v.free)), tall = true, focus = if (i == 0) first else null) { dir = v.root }
                         }
                     }

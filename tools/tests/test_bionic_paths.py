@@ -135,35 +135,6 @@ class LaunchLog(unittest.TestCase):
         self.assertIn('DXVK_LOG_PATH|VKD3D_LOG_FILE|MESA_LOG_FILE) ;;', text)
         self.assertIn('DXVK_LOG_PATH=${DXVK_LOG_PATH:-$COMPAT}', text)
 
-    def test_locale_fix_preload_replaces_lang_patch(self):
-        text = LAUNCH.read_text()
-        self.assertIn('WINE_OFFSCREEN_CHECK_MS|WINE_CPU_TOPOLOGY|WINE_LARGE_ADDRESS_AWARE|WINESTEAMNOEXEC|TZ) ;;', text)
-        self.assertIn('export HOME=$COMPAT WINEPREFIX=$COMPAT/pfx TMPDIR=$ROOTFS/tmp LANG=en_US.UTF-8 DISPLAY=${DISPLAY:-:0}', text)
-        self.assertIn('    DROIDDECK_LOCALE_FIX|DROIDDECK_BIONIC_LOCALE|LOCALE_FIX_DISABLE) ;;', text)
-        self.assertIn('[ -n "${DROIDDECK_LOCALE_FIX:-}" ] && [ -f "$DROIDDECK_LOCALE_FIX" ] && PRELOAD="$PRELOAD:$DROIDDECK_LOCALE_FIX"', text)
-        compat = load('steam-compatibility')
-        tool = self.root / 'DroidDeck-Bionic-12.8'
-        launch = tool / 'bionic/launch.sh'
-        launch.parent.mkdir(parents=True)
-        # Previously patched launch.sh rolls back LANG edit and adds liblocale_fix preload
-        launch.write_text(
-            '#!/system/bin/sh\n'
-            '    WINE_OFFSCREEN_CHECK_MS|WINE_CPU_TOPOLOGY|WINE_LARGE_ADDRESS_AWARE|WINESTEAMNOEXEC|TZ|LANG|LANGUAGE|LC_ALL|LC_CTYPE) ;;\n'
-            '    DROIDDECK_GUEST_ROOT) ;;\n'
-            '    *) unset "$v" 2>/dev/null ;;\n'
-            'case "${LANG:-}" in ""|C|C.UTF-8|C.utf8|POSIX) LANG=en_US.UTF-8 ;; esac\n'
-            'export HOME=$COMPAT WINEPREFIX=$COMPAT/pfx TMPDIR=$ROOTFS/tmp LANG DISPLAY=${DISPLAY:-:0}\n'
-            'PRELOAD=$PACK/preload/libexecshim.so:$PACK/preload/libnotag.so:$PACK/preload/libfakeinput.so:$PACK/preload/libsteamshm.so\n'
-            'wine_() { LD_LIBRARY_PATH=$LIBS LD_PRELOAD=$PRELOAD "$LINKER" "$F/lib/wine/aarch64-unix/wine" "$@"; }\n'
-        )
-        self.assertTrue(compat.patch_bionic_locale(str(tool)))
-        patched = launch.read_text()
-        self.assertIn('WINE_OFFSCREEN_CHECK_MS|WINE_CPU_TOPOLOGY|WINE_LARGE_ADDRESS_AWARE|WINESTEAMNOEXEC|TZ) ;;', patched)
-        self.assertIn('export HOME=$COMPAT WINEPREFIX=$COMPAT/pfx TMPDIR=$ROOTFS/tmp LANG=en_US.UTF-8 DISPLAY=${DISPLAY:-:0}', patched)
-        self.assertIn('    DROIDDECK_LOCALE_FIX|DROIDDECK_BIONIC_LOCALE|LOCALE_FIX_DISABLE) ;;', patched)
-        self.assertIn('[ -n "${DROIDDECK_LOCALE_FIX:-}" ] && [ -f "$DROIDDECK_LOCALE_FIX" ] && PRELOAD="$PRELOAD:$DROIDDECK_LOCALE_FIX"', patched)
-        self.assertFalse(compat.patch_bionic_locale(str(tool)))
-
 
 class StorePaths(unittest.TestCase):
     def setUp(self):

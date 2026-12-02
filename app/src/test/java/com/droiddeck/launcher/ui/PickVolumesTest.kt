@@ -85,4 +85,20 @@ class PickVolumesTest {
         assertEquals("SD card", card.label)
         assertTrue(card.removable)
     }
+
+    @Test fun linuxRuntimeRootIsListedWhenInstalled() {
+        val context = RuntimeEnvironment.getApplication()
+        val linuxRoot = com.droiddeck.launcher.runtime.LinuxRuntime.rootDir(context)
+        linuxRoot.deleteRecursively()
+        assertFalse(pickVolumes(context).any { it.linux })
+
+        File(linuxRoot, "usr").mkdirs()
+        try {
+            val linux = pickVolumes(context).single { it.linux }
+            assertEquals(linuxRoot.absoluteFile, linux.root.absoluteFile)
+            assertFalse(linux.removable)
+        } finally {
+            linuxRoot.deleteRecursively()
+        }
+    }
 }

@@ -688,57 +688,6 @@ def manifest_entry_point(path):
     return None
 
 
-BIONIC_LANG_KEEP_OLD = "WINE_OFFSCREEN_CHECK_MS|WINE_CPU_TOPOLOGY|WINE_LARGE_ADDRESS_AWARE|WINESTEAMNOEXEC|TZ) ;;"
-BIONIC_LANG_KEEP_NEW = "WINE_OFFSCREEN_CHECK_MS|WINE_CPU_TOPOLOGY|WINE_LARGE_ADDRESS_AWARE|WINESTEAMNOEXEC|TZ|LANG|LANGUAGE|LC_ALL|LC_CTYPE) ;;"
-BIONIC_LANG_EXPORT_OLD = "export HOME=$COMPAT WINEPREFIX=$COMPAT/pfx TMPDIR=$ROOTFS/tmp LANG=en_US.UTF-8 DISPLAY=${DISPLAY:-:0}"
-BIONIC_LANG_EXPORT_NEW = (
-    'case "${LANG:-}" in ""|C|C.UTF-8|C.utf8|POSIX) LANG=en_US.UTF-8 ;; esac\n'
-    'export HOME=$COMPAT WINEPREFIX=$COMPAT/pfx TMPDIR=$ROOTFS/tmp LANG DISPLAY=${DISPLAY:-:0}'
-)
-BIONIC_LOCALE_FIX_KEEP = "    DROIDDECK_LOCALE_FIX|DROIDDECK_BIONIC_LOCALE|LOCALE_FIX_DISABLE) ;;"
-BIONIC_LOCALE_FIX_UNSET = '    *) unset "$v" 2>/dev/null ;;'
-BIONIC_LOCALE_FIX_PRELOAD = '[ -n "${DROIDDECK_LOCALE_FIX:-}" ] && [ -f "$DROIDDECK_LOCALE_FIX" ] && PRELOAD="$PRELOAD:$DROIDDECK_LOCALE_FIX"'
-BIONIC_LOCALE_FIX_WINE = 'wine_() { LD_LIBRARY_PATH=$LIBS LD_PRELOAD=$PRELOAD '
-
-
-def patch_bionic_locale(tool_dir):
-    launch = os.path.join(tool_dir, "bionic", "launch.sh")
-    if not os.path.isfile(launch):
-        return False
-    try:
-        with open(launch, encoding="utf-8", errors="surrogateescape") as f:
-            text = f.read()
-    except OSError:
-        return False
-    updated = text.replace(BIONIC_LANG_KEEP_NEW, BIONIC_LANG_KEEP_OLD, 1).replace(
-        BIONIC_LANG_EXPORT_NEW, BIONIC_LANG_EXPORT_OLD, 1
-    )
-    if BIONIC_LOCALE_FIX_KEEP not in updated and BIONIC_LOCALE_FIX_UNSET in updated:
-        updated = updated.replace(
-            BIONIC_LOCALE_FIX_UNSET,
-            BIONIC_LOCALE_FIX_KEEP + "\n" + BIONIC_LOCALE_FIX_UNSET,
-            1,
-        )
-    if BIONIC_LOCALE_FIX_PRELOAD not in updated and BIONIC_LOCALE_FIX_WINE in updated:
-        updated = updated.replace(
-            BIONIC_LOCALE_FIX_WINE,
-            BIONIC_LOCALE_FIX_PRELOAD + "\n" + BIONIC_LOCALE_FIX_WINE,
-            1,
-        )
-    if updated == text:
-        return False
-    try:
-        mode = os.stat(launch).st_mode & 0o777
-        tmp = launch + ".droiddeck"
-        with open(tmp, "w", encoding="utf-8", errors="surrogateescape") as f:
-            f.write(updated)
-        os.chmod(tmp, mode or 0o755)
-        os.replace(tmp, launch)
-        return True
-    except OSError:
-        return False
-
-
 def adopt_extras(tools):
     adopted = {}
     try:
@@ -777,7 +726,6 @@ def adopt_extras(tools):
             write_changed(wrapper, extra_wrapper_sh(entry_point), 0o755)
             write_changed(manifest, EXTRA_MANIFEST_VDF)
             write_changed(compat_vdf, EXTRA_COMPAT_TOOL_VDF % (name, display_name(entry)))
-            patch_bionic_locale(tool_dir)
             legacy_wrapper = os.path.join(tool_dir, LEGACY_EXTRA_WRAPPER)
             if os.path.isfile(legacy_wrapper):
                 os.unlink(legacy_wrapper)
