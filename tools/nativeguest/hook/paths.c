@@ -45,6 +45,7 @@ struct ddnatv_bind {
     size_t src_len, dst_len;
     int identity;
     int order; // position in DDNATV_BINDS: the earlier of two mounts of one folder is its guest path
+    int no_symlinks; // 0 = unknown, 1 = shared storage / FAT / FUSE mount without POSIX symlinks, 2 = may hold symlinks
 };
 // as many as the session has: a fixed table dropped what came after its 128th entry
 static struct ddnatv_bind *g_binds = NULL;
@@ -92,6 +93,7 @@ static void ddnatv_load_binds(const char *spec) {
         while (b->src_len > 1 && b->src[b->src_len - 1] == '/') b->src[--b->src_len] = '\0';
         b->identity = strcmp(b->src, b->dst) == 0;
         b->order = g_nbinds - 1;
+        b->no_symlinks = 0;
     }
     free(copy);
     qsort(g_binds, (size_t)g_nbinds, sizeof(g_binds[0]), ddnatv_bind_longer_first);
@@ -187,7 +189,74 @@ static long raw_readlinkat(int dirfd, const char *path, char *buf, size_t size) 
     __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2), "r"(x3) : "memory");
     return x0;
 }
+
+static long raw_statfs(const char *path, struct statfs *st) {
+    register long x8 __asm__("x8") = SYS_statfs;
+    register long x0 __asm__("x0") = (long)path;
+    register long x1 __asm__("x1") = (long)st;
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1) : "memory");
+    return x0;
+}
 #endif
+
+static int is_shared_storage_src(const char *src) {
+    if (!src || src[0] != '/') return 0;
+    if (is_path_prefix(src, "/storage/emulated", 17) ||
+        is_path_prefix(src, "/sdcard", 7) ||
+        is_path_prefix(src, "/mnt/user", 9)) return 1;
+    // External SD cards / USB OTG under /storage/<UUID>, excluding /storage/self (tmpfs with symlinks)
+    if (strncmp(src, "/storage/", 9) == 0 && src[9] != '\0' && !is_path_prefix(src, "/storage/self", 13))
+        return 1;
+    return 0;
+}
+
+// Shared Android storage (/storage/emulated/0, SD cards, FAT/exFAT/sdcardfs/MediaProvider FUSE)
+// cannot store POSIX symlinks. Detecting this once per bind lets path translation skip the
+// per-component raw_readlinkat() loop (which otherwise turns every open/stat into 2*depth+1
+// cross-process FUSE round-trips into Android's MediaProvider).
+static int bind_no_symlinks(struct ddnatv_bind *b) {
+    if (!b) return 0;
+    int cached = __atomic_load_n(&b->no_symlinks, __ATOMIC_RELAXED);
+    if (cached != 0) return cached == 1;
+    int val = 2;
+#if defined(__aarch64__) && !defined(DDNATV_HOST_TEST)
+    if (is_path_prefix(b->src, "/storage/emulated", 17) || is_path_prefix(b->src, "/sdcard", 7)) {
+        val = 1;
+    } else {
+        struct statfs st;
+        if (raw_statfs(b->src, &st) == 0) {
+            unsigned long t = (unsigned long)st.f_type;
+            if (t == 0x4d44UL ||       // MSDOS / VFAT
+                t == 0x2011bab0UL ||   // exFAT
+                t == 0x5ca2a514UL ||   // Samsung SDFAT
+                t == 0x53464453UL ||   // Android sdcardfs
+                (t == 0x65735546UL && is_shared_storage_src(b->src))) { // MediaProvider FUSE
+                val = 1;
+            }
+        }
+    }
+#endif
+    __atomic_store_n(&b->no_symlinks, val, __ATOMIC_RELAXED);
+    return val == 1;
+}
+
+static int host_in_no_symlinks_bind(const char *host) {
+    if (!host || host[0] != '/') return 0;
+#if defined(__aarch64__) && !defined(DDNATV_HOST_TEST)
+    if (is_path_prefix(host, "/storage/emulated", 17)) return 1;
+    struct ddnatv_bind *best = NULL;
+    for (int i = 0; i < g_nbinds; i++) {
+        struct ddnatv_bind *b = &g_binds[i];
+        if (host[1] == b->src[1] && is_path_prefix(host, b->src, b->src_len)) {
+            if (!best || b->src_len > best->src_len) best = b;
+        }
+    }
+    if (best) return bind_no_symlinks(best);
+#else
+    (void)host;
+#endif
+    return 0;
+}
 
 static __thread int t_bind_link_depth = 0;
 
@@ -384,13 +453,14 @@ static const char *rewrite_path_in_root(const char *path, char *buffer, size_t b
 #endif
 
     for (int i = 0; i < g_nbinds; i++) {
-        const struct ddnatv_bind *b = &g_binds[i];
+        struct ddnatv_bind *b = &g_binds[i];
         if (path[1] == b->dst[1] && is_path_prefix(path, b->dst, b->dst_len)) {
             if (b->identity) return path;
             if (strstr(path + b->dst_len, "/..") && climbs_past_root("", path + b->dst_len))
                 return rewrite_normalized_in_root(path, buffer, bufsize);
             size_t n = ddnatv_append(buffer, bufsize, 0, b->src, b->src_len);
             ddnatv_append(buffer, bufsize, n, path + b->dst_len, strlen(path + b->dst_len));
+            if (bind_no_symlinks(b)) return buffer;
             return resolve_bind_links(buffer, b->src_len, buffer, bufsize);
         }
     }
@@ -506,6 +576,72 @@ static const char *follow_guest_link(const char *path, char *out, size_t outsz) 
 #else
     (void)out; (void)outsz;
     return path;
+#endif
+}
+
+// Like follow_guest_link(), but returns the already-mapped host path in `out` so callers do not
+// invoke rewrite_path_in_root() (and its per-component resolve_bind_links() scan) a second time.
+static const char *follow_guest_link_host(const char *path, char *out, size_t outsz) {
+#if defined(__aarch64__)
+    char cur_buf[PATH_MAX];
+    const char *cur = path;
+    for (int depth = 0; depth < 8; depth++) {
+        char host_buf[PATH_MAX];
+        const char *host = rewrite_path_in_root(cur, host_buf, sizeof(host_buf));
+        // /dev/stdin and /dev/fd are mounts of /proc/self/fd, whose links ("pipe:[123]") only the kernel opens
+        if (strncmp(host, "/proc/", 6) == 0 || host_in_no_symlinks_bind(host)) {
+            ddnatv_copy_cstr(out, outsz, host);
+            return out;
+        }
+        char target[PATH_MAX];
+        long n = raw_readlinkat(AT_FDCWD, host, target, sizeof(target) - 1);
+        if (n <= 0) {
+            ddnatv_copy_cstr(out, outsz, host);
+            return out;
+        }
+        target[n] = '\0';
+        n = (long)link_root_guest_target(target, (size_t)n);
+        char joined[PATH_MAX];
+        if (target[0] == '/') {
+            ddnatv_copy_cstr(joined, sizeof(joined), target);
+        } else {
+            const char *slash = strrchr(cur, '/');
+            size_t dir_len = slash ? (size_t)(slash - cur) : 0;
+            size_t used = ddnatv_append(joined, sizeof(joined), 0, cur, dir_len);
+            used = ddnatv_append(joined, sizeof(joined), used, "/", 1);
+            ddnatv_append(joined, sizeof(joined), used, target, strlen(target));
+        }
+        // lexically, as the guest sees it
+        size_t len = 0;
+        cur_buf[0] = '\0';
+        for (const char *p = joined; *p;) {
+            while (*p == '/') p++;
+            const char *end = strchr(p, '/');
+            size_t part = end ? (size_t)(end - p) : strlen(p);
+            if (part == 0) break;
+            if (part == 1 && p[0] == '.') {
+            } else if (part == 2 && p[0] == '.' && p[1] == '.') {
+                while (len > 0 && cur_buf[len - 1] != '/') len--;
+                if (len > 0) len--;
+                cur_buf[len] = '\0';
+            } else if (len + 1 + part < sizeof(cur_buf)) {
+                cur_buf[len++] = '/';
+                memcpy(cur_buf + len, p, part);
+                len += part;
+                cur_buf[len] = '\0';
+            }
+            p += part;
+        }
+        if (len == 0) { cur_buf[0] = '/'; cur_buf[1] = '\0'; }
+        cur = cur_buf;
+    }
+    const char *final_host = rewrite_path_in_root(cur, out, outsz);
+    if (final_host != out) ddnatv_copy_cstr(out, outsz, final_host);
+    return out;
+#else
+    const char *mapped = rewrite_path_in_root(path, out, outsz);
+    if (mapped != out) ddnatv_copy_cstr(out, outsz, mapped);
+    return out;
 #endif
 }
 
@@ -778,8 +914,14 @@ struct ddnatv_at_dir {
     unsigned long dev, ino;
     char *guest;
 };
+struct ddnatv_at_name {
+    char *name;
+    size_t len;
+};
 static struct ddnatv_at_dir *g_at_dirs = NULL;
 static int g_n_at_dirs = 0;
+static struct ddnatv_at_name *g_at_next_names = NULL;
+static int g_n_at_next_names = 0;
 static pthread_once_t g_at_once = PTHREAD_ONCE_INIT;
 
 #if defined(__aarch64__)
@@ -793,6 +935,36 @@ static long raw_fstatat(int dirfd, const char *path, struct stat *st, int flags)
     return x0;
 }
 #endif
+
+static void ddnatv_add_at_next_name(const char *name, size_t len) {
+    if (len == 0) return;
+    for (int i = 0; i < g_n_at_next_names; i++) {
+        if (g_at_next_names[i].len == len && memcmp(g_at_next_names[i].name, name, len) == 0) return;
+    }
+    struct ddnatv_at_name *grown = realloc(g_at_next_names, sizeof(*grown) * (size_t)(g_n_at_next_names + 1));
+    if (!grown) return;
+    g_at_next_names = grown;
+    char *copy = malloc(len + 1);
+    if (!copy) return;
+    memcpy(copy, name, len);
+    copy[len] = '\0';
+    g_at_next_names[g_n_at_next_names].name = copy;
+    g_at_next_names[g_n_at_next_names].len = len;
+    g_n_at_next_names++;
+}
+
+static int ddnatv_at_name_possible(const char *rel) {
+    if (g_n_at_next_names == 0 || rel[0] == '.') return 1;
+    const char *slash = strchr(rel, '/');
+    size_t len = slash ? (size_t)(slash - rel) : strlen(rel);
+    if (slash && strstr(slash, "dosdevices")) return 1;
+    char c0 = rel[0];
+    for (int i = 0; i < g_n_at_next_names; i++) {
+        if (g_at_next_names[i].len == len && g_at_next_names[i].name[0] == c0 &&
+            memcmp(g_at_next_names[i].name, rel, len) == 0) return 1;
+    }
+    return 0;
+}
 
 static void ddnatv_add_at_dir(const char *guest) {
 #if defined(__aarch64__)
@@ -815,8 +987,23 @@ static void ddnatv_add_at_dir(const char *guest) {
 
 static void ddnatv_build_at_dirs(void) {
     if (g_nbinds == 0) return;
+    static const char *const k_host_tops[] = {
+        "apex", "config", "dev", "d", "data", "linkerconfig", "odm", "oem",
+        "proc", "product", "sbin", "su", "sys", "system", "system_ext",
+        "sdcard", "storage", "vendor"
+    };
+    for (size_t i = 0; i < sizeof(k_host_tops) / sizeof(k_host_tops[0]); i++)
+        ddnatv_add_at_next_name(k_host_tops[i], strlen(k_host_tops[i]));
     ddnatv_add_at_dir("/");
     for (int i = 0; i < g_nbinds; i++) {
+        for (const char *p = g_binds[i].dst; *p;) {
+            while (*p == '/') p++;
+            const char *end = strchr(p, '/');
+            size_t len = end ? (size_t)(end - p) : strlen(p);
+            if (len > 0) ddnatv_add_at_next_name(p, len);
+            if (!end) break;
+            p = end + 1;
+        }
         char guest[PATH_MAX];
         ddnatv_copy_cstr(guest, sizeof(guest), g_binds[i].dst);
         for (char *slash = strrchr(guest, '/'); slash && slash > guest; slash = strrchr(guest, '/')) {
@@ -855,13 +1042,15 @@ static const char *map_at(int dirfd, const char *rel, char *buf, size_t size) {
     const char *other = proc_root_at(dirfd, rel, buf, size);
     if (other) return other;
 #endif
-    if (strstr(rel, "..")) {
+    int has_dotdot = strstr(rel, "..") != NULL;
+    if (has_dotdot) {
         const char *walked = map_parent_walk(dirfd, rel, buf, size);
         if (walked || dirfd == AT_FDCWD) return walked;
     }
     if (dirfd == AT_FDCWD || g_nbinds == 0) return NULL;
     pthread_once(&g_at_once, ddnatv_build_at_dirs);
     if (g_n_at_dirs == 0) return NULL;
+    if (!has_dotdot && !ddnatv_at_name_possible(rel)) return NULL;
     struct stat st;
     if (raw_fstatat(dirfd, "", &st, AT_EMPTY_PATH) != 0) return NULL;
     for (int i = 0; i < g_n_at_dirs; i++) {

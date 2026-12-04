@@ -761,19 +761,37 @@ static const char *rewrite_path_follow(const char *path, char *buffer, size_t bu
         const char *other = proc_root_host(path, buffer, bufsize, 0, 1);
         if (other) return other;
     }
+    struct ddnatv_bind *matched_dst = NULL;
     int moved = 0;
     for (int i = 0; i < g_nbinds; i++) {
-        const struct ddnatv_bind *b = &g_binds[i];
-        if (path[1] == b->dst[1] && is_path_prefix(path, b->dst, b->dst_len)) { moved = !b->identity; break; }
+        struct ddnatv_bind *b = &g_binds[i];
+        if (path[1] == b->dst[1] && is_path_prefix(path, b->dst, b->dst_len)) {
+            moved = !b->identity;
+            if (moved) matched_dst = b;
+            break;
+        }
+    }
+    if (matched_dst && bind_no_symlinks(matched_dst) && !strstr(path + matched_dst->dst_len, "/..")) {
+        return rewrite_path_in_root(path, buffer, bufsize);
     }
     char from_source[PATH_MAX];
     if (!moved) {
         // or a mount's real place, as /proc/self/exe and getcwd() give it (a Flatpak app's checkout)
-        const struct ddnatv_bind *best = NULL;
+        struct ddnatv_bind *best = NULL;
         for (int i = 0; i < g_nbinds; i++) {
-            const struct ddnatv_bind *b = &g_binds[i];
+            struct ddnatv_bind *b = &g_binds[i];
             if (b->identity || !is_path_prefix(path, b->src, b->src_len)) continue;
             if (!best || b->src_len > best->src_len) best = b;
+        }
+        if (best && bind_no_symlinks(best)) {
+            if (strstr(path + best->src_len, "/..")) {
+                size_t n = ddnatv_append(from_source, sizeof(from_source), 0, best->dst, best->dst_len);
+                ddnatv_append(from_source, sizeof(from_source), n, path + best->src_len, strlen(path + best->src_len));
+                const char *mapped = rewrite_path_in_root(from_source, buffer, bufsize);
+                if (mapped != buffer) ddnatv_copy_cstr(buffer, bufsize, mapped);
+                return buffer;
+            }
+            return path;
         }
         if (!best) {
             const char *host = rewrite_path_in_root(path, buffer, bufsize);
@@ -783,6 +801,7 @@ static const char *rewrite_path_follow(const char *path, char *buffer, size_t bu
             // by the kernel on Android's own tree: Wine found no drive for any path and gave games
             // \\?\unix\ names, which an NW.js game could not load its DLLs from.
             if (is_android_host_path(path)) return host;
+            if (host_in_no_symlinks_bind(host)) return host;
             char target[PATH_MAX];
             long n = raw_readlinkat(AT_FDCWD, host, target, sizeof(target) - 1);
             if (n <= 0 || target[0] != '/') return host;
@@ -791,11 +810,7 @@ static const char *rewrite_path_follow(const char *path, char *buffer, size_t bu
                 (g_ddnatv_root_len && strncmp(target, g_ddnatv_root, g_ddnatv_root_len) == 0)) return host;
             char guest_path[PATH_MAX];
             ddnatv_copy_cstr(guest_path, sizeof(guest_path), path);
-            char guest_target[PATH_MAX];
-            const char *followed = follow_guest_link(guest_path, guest_target, sizeof(guest_target));
-            char mapped[PATH_MAX];
-            ddnatv_copy_cstr(buffer, bufsize, rewrite_path_in_root(followed, mapped, sizeof(mapped)));
-            return buffer;
+            return follow_guest_link_host(guest_path, buffer, bufsize);
 #else
             return host;
 #endif
@@ -804,13 +819,7 @@ static const char *rewrite_path_follow(const char *path, char *buffer, size_t bu
         ddnatv_append(from_source, sizeof(from_source), n, path + best->src_len, strlen(path + best->src_len));
         path = from_source;
     }
-    char guest[PATH_MAX];
-    const char *followed = follow_guest_link(path, guest, sizeof(guest));
-    char mapped[PATH_MAX];
-    const char *host = rewrite_path_in_root(followed, mapped, sizeof(mapped));
-    // the result may be `followed` or `path` itself, which can live here
-    ddnatv_copy_cstr(buffer, bufsize, host);
-    return buffer;
+    return follow_guest_link_host(path, buffer, bufsize);
 }
 
 // Whether the rootfs keeps bin (pair DDNATV_USRMERGE_BIN) or sbin as a symlink into /usr, as

@@ -68,21 +68,98 @@ DOTNET_FEX = {
 }
 
 
+GAME_FILE_EXTS = (".dll", ".so", ".exe", ".pck")
+
+
+def _game_files_cache_path():
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "droiddeck", "game-files-v1.json")
+
+
+def _load_game_files_cache():
+    try:
+        with open(_game_files_cache_path(), encoding="utf-8") as source:
+            data = json.load(source)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_game_files_cache(cache):
+    try:
+        path = _game_files_cache_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp.%d" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as out:
+            json.dump(cache, out)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _game_files_cache_valid(real_folder, stamp, hit):
+    if not isinstance(hit, dict) or hit.get("mtime") != stamp or not isinstance(hit.get("names"), list):
+        return False
+    subdirs = hit.get("subdirs")
+    if not isinstance(subdirs, list):
+        return False
+    for item in subdirs:
+        if not isinstance(item, list) or len(item) != 2:
+            return False
+        sub_name, sub_mtime = item
+        try:
+            if os.stat(os.path.join(real_folder, sub_name)).st_mtime_ns != sub_mtime:
+                return False
+        except OSError:
+            return False
+    return True
+
+
 def game_files(exe):
     names = set()
     folder = os.path.dirname(exe)
+    real_folder = None
+    stamp = None
+    try:
+        real_folder = os.path.realpath(folder)
+        stamp = os.stat(real_folder).st_mtime_ns
+    except OSError:
+        pass
+    cache = None
+    if real_folder is not None and stamp is not None:
+        cache = _load_game_files_cache()
+        hit = cache.get(real_folder)
+        if _game_files_cache_valid(real_folder, stamp, hit):
+            return set(hit["names"])
+    subdirs = []
     try:
         with os.scandir(folder) as top:
             for entry in top:
-                names.add(entry.name.lower())
+                low = entry.name.lower()
+                if low.endswith(GAME_FILE_EXTS):
+                    names.add(low)
+                    continue
                 if entry.is_dir(follow_symlinks=False):
+                    names.add(low)
+                    try:
+                        subdirs.append([entry.name, entry.stat(follow_symlinks=False).st_mtime_ns])
+                    except OSError:
+                        pass
                     try:
                         with os.scandir(entry.path) as inner:
-                            names.update(e.name.lower() for e in inner)
+                            for e in inner:
+                                inner_low = e.name.lower()
+                                if inner_low.endswith(GAME_FILE_EXTS):
+                                    names.add(inner_low)
                     except OSError:
                         pass
     except OSError:
         pass
+    if cache is not None and real_folder is not None and stamp is not None:
+        if len(cache) > 128:
+            cache.clear()
+        cache[real_folder] = {"mtime": stamp, "subdirs": subdirs, "names": sorted(names)}
+        _save_game_files_cache(cache)
     return names
 
 
@@ -511,11 +588,24 @@ def win_components(compat, app_id, proton=None, env=None):
 
 def chromium_app(folder):
     root = os.path.realpath(folder)
-    for top, dirs, files in os.walk(root):
-        if CHROMIUM_FILES.intersection(files) or CHROMIUM_FILES.intersection(dirs):
-            return True
-        if os.path.relpath(top, root).count(os.sep) >= 2:
-            dirs[:] = []
+    # Match original os.walk() depth limit (relpath.count(os.sep) <= 2 -> depth 0..3)
+    # while checking entry names before is_dir() and skipping is_dir() at leaf depth 3.
+    queue = [(root, 0)]
+    while queue:
+        top, depth = queue.pop(0)
+        try:
+            with os.scandir(top) as entries:
+                for entry in entries:
+                    if entry.name in CHROMIUM_FILES:
+                        return True
+                    if depth < 3:
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                queue.append((entry.path, depth + 1))
+                        except OSError:
+                            pass
+        except OSError:
+            pass
     return False
 
 
