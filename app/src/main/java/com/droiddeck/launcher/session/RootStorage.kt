@@ -287,6 +287,7 @@ object RootStorage {
         val helper = helperFile(context)
         val spec = nextSpecFile(context, "root-exec")
         val gid = Process.myUid()
+        val wrappedEnv = LinkedHashMap(env).apply { put("DD_ROOT_DIRECT_STORAGE", "1") }
         spec.writeBytes(
             encodeSpec(
                 uid = 0,
@@ -295,7 +296,7 @@ object RootStorage {
                 pidFile = pidFile?.path.orEmpty(),
                 cwd = cwd,
                 probeDir = "",
-                env = env,
+                env = wrappedEnv,
                 argv = command,
             ),
         )

@@ -459,7 +459,10 @@ static const char *rewrite_path_in_root(const char *path, char *buffer, size_t b
     for (int i = 0; i < g_nbinds; i++) {
         struct ddnatv_bind *b = &g_binds[i];
         if (path[1] == b->dst[1] && is_path_prefix(path, b->dst, b->dst_len)) {
-            if (b->identity) return resolve_drive_links(path, buffer, bufsize);
+            if (b->identity) {
+                if (get_rootfs_subpath(path) != NULL) break;
+                return resolve_drive_links(path, buffer, bufsize);
+            }
             if (strstr(path + b->dst_len, "/..") && climbs_past_root("", path + b->dst_len))
                 return rewrite_normalized_in_root(path, buffer, bufsize);
             size_t n = ddnatv_append(buffer, bufsize, 0, b->src, b->src_len);
@@ -475,7 +478,8 @@ static const char *rewrite_path_in_root(const char *path, char *buffer, size_t b
         if (sub[0] == '/' && t_bind_link_depth < 8) {
             for (int i = 0; i < g_nbinds; i++) {
                 const struct ddnatv_bind *b = &g_binds[i];
-                if (b->identity || sub[1] != b->dst[1] || !is_path_prefix(sub, b->dst, b->dst_len)) continue;
+                if ((b->identity && is_path_prefix(g_ddnatv_root, b->dst, b->dst_len)) ||
+                    sub[1] != b->dst[1] || !is_path_prefix(sub, b->dst, b->dst_len)) continue;
                 char guest[PATH_MAX];
                 ddnatv_copy_cstr(guest, sizeof(guest), sub);
                 t_bind_link_depth++;
@@ -1029,7 +1033,7 @@ static void ddnatv_build_at_dirs(void) {
 }
 
 #if defined(__aarch64__)
-static const char *map_parent_walk(int dirfd, const char *rel, char *buf, size_t size) {
+static const char *map_parent_walk(int dirfd, const char *rel, char *buf, size_t size, int force_drive) {
     char link[32], host[PATH_MAX], dir_buf[PATH_MAX], guest[PATH_MAX];
     if (dirfd == AT_FDCWD) ddnatv_copy_cstr(link, sizeof(link), "/proc/self/cwd");
     else snprintf(link, sizeof(link), "/proc/self/fd/%d", dirfd);
@@ -1038,7 +1042,7 @@ static const char *map_parent_walk(int dirfd, const char *rel, char *buf, size_t
     host[n] = '\0';
     const char *dir = guest_path_of_host_dir(host, dir_buf, sizeof(dir_buf));
     if (!dir || strcmp(dir, host) == 0) return NULL;
-    if (get_rootfs_subpath(host) && !climbs_past_root(dir, rel)) return NULL;
+    if (!force_drive && get_rootfs_subpath(host) && !climbs_past_root(dir, rel)) return NULL;
     size_t used = ddnatv_append(guest, sizeof(guest), 0, dir, strlen(dir));
     used = ddnatv_append(guest, sizeof(guest), used, "/", 1);
     used = ddnatv_append(guest, sizeof(guest), used, rel, strlen(rel));
@@ -1057,9 +1061,12 @@ static const char *map_at(int dirfd, const char *rel, char *buf, size_t size) {
     const char *other = proc_root_at(dirfd, rel, buf, size);
     if (other) return other;
 #endif
+    int is_drive_rel = (strstr(rel, "dosdevices/") != NULL) ||
+                       (((rel[0] >= 'a' && rel[0] <= 'z') || (rel[0] >= 'A' && rel[0] <= 'Z')) &&
+                        rel[1] == ':' && (rel[2] == '/' || rel[2] == '\0'));
     int has_dotdot = strstr(rel, "..") != NULL;
-    if (has_dotdot) {
-        const char *walked = map_parent_walk(dirfd, rel, buf, size);
+    if (has_dotdot || is_drive_rel) {
+        const char *walked = map_parent_walk(dirfd, rel, buf, size, is_drive_rel);
         if (walked || dirfd == AT_FDCWD) return walked;
     }
     if (dirfd == AT_FDCWD || g_nbinds == 0) return NULL;
