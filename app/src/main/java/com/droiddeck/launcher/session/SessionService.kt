@@ -742,6 +742,7 @@ class SessionService : Service() {
         val binds = sessionBinds(controllersOn, fakeInputDir, sessionDir, guest, sessionRoot, runtimeDir)
         val nativeUserland = com.droiddeck.launcher.runtime.NativeGuest.enabled(this)
         val rootSession = RootStorage.resolveForSession(this)
+        if (rootSession != null) guest.add(fastPathAt, "DD_ROOT_DIRECT_STORAGE=1")
         synchronized(stopLock) {
             if (gen == sessionGen && SessionState.running) {
                 com.droiddeck.launcher.runtime.NativeGuest.sessionMode = nativeUserland

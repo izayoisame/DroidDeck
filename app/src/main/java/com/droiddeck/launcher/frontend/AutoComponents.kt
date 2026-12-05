@@ -431,11 +431,70 @@ object AutoComponents {
     }
 
 
+    @VisibleForTesting internal var launchCatalogTimeoutMs = 1_500L
+    @VisibleForTesting internal var launchCatalogColdTimeoutMs = 4_000L
+    @VisibleForTesting internal var catalogFreshMs = 5L * 60_000L
+    @VisibleForTesting internal var catalogBackoffMs = 60_000L
+    @Volatile private var lastCatalogRefreshAt = 0L
+    @Volatile private var lastCatalogFailureAt = 0L
+    private val catalogRefreshLock = Any()
+    private var inflightCatalog: java.util.concurrent.Future<List<WinComponents.Component>?>? = null
+    private val catalogRefreshExecutor = java.util.concurrent.Executors.newCachedThreadPool { r ->
+        Thread(r, "wincomp-catalog-refresh").apply { isDaemon = true }
+    }
+
+    internal fun resetLaunchCatalogState() {
+        synchronized(catalogRefreshLock) {
+            lastCatalogRefreshAt = 0L
+            lastCatalogFailureAt = 0L
+            inflightCatalog = null
+        }
+    }
+
+    private fun fetchCatalogForLaunch(context: Context, hasCached: Boolean): List<WinComponents.Component>? {
+        val timeoutMs = if (hasCached) launchCatalogTimeoutMs else launchCatalogColdTimeoutMs
+        if (timeoutMs <= 0L) return catalogOf(context, true)
+        val now = System.currentTimeMillis()
+        if (!runNow && hasCached) {
+            if (lastCatalogRefreshAt > 0L && now - lastCatalogRefreshAt in 0 until catalogFreshMs) return null
+            if (lastCatalogFailureAt > 0L && now - lastCatalogFailureAt in 0 until catalogBackoffMs) return null
+        }
+        val future = synchronized(catalogRefreshLock) {
+            inflightCatalog?.takeIf { !it.isDone } ?: catalogRefreshExecutor.submit<List<WinComponents.Component>?> {
+                val fetched = runCatching { catalogOf(context, true) }.getOrNull()
+                val doneAt = System.currentTimeMillis()
+                synchronized(catalogRefreshLock) {
+                    if (fetched != null) {
+                        lastCatalogRefreshAt = doneAt
+                        lastCatalogFailureAt = 0L
+                    } else {
+                        lastCatalogFailureAt = doneAt
+                    }
+                    inflightCatalog = null
+                }
+                fetched
+            }.also { inflightCatalog = it }
+        }
+        return try {
+            future.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (_: java.util.concurrent.TimeoutException) {
+            lastCatalogFailureAt = System.currentTimeMillis()
+            Log.w(TAG, "wincomp: catalog refresh timed out after ${timeoutMs}ms during launch; using ${if (hasCached) "cached catalog" else "no catalog"}")
+            null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            null
+        } catch (_: Exception) {
+            lastCatalogFailureAt = System.currentTimeMillis()
+            null
+        }
+    }
+
     internal fun prepareLaunch(context: Context, game: Library.SteamGame): Boolean {
         val key = appKey(game) ?: return false
         val findings = findings(context, game)
         val cached = catalogOf(context, false)
-        val current = if (online(context)) catalogOf(context, true) else null
+        val current = if (online(context)) fetchCatalogForLaunch(context, hasCached = cached != null) else null
         val catalog = (current ?: cached)?.associateBy { it.name } ?: run {
             val missing = WinComponents.selection(context, key).effective
                 .filter { WinComponents.validId(it) && it !in installedOf(context) }

@@ -3932,6 +3932,54 @@ class SharedDataHealTest(unittest.TestCase):
         self.assertEqual(([], []), MODULE["heal_shared_data"](str(Path(self.tmp.name) / "missing")))
 
 
+class PruneDanglingProtonLinksTest(unittest.TestCase):
+    def test_removes_dangling_proton_symlinks_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prefix = root / "compatdata" / "2229179515"
+            ie_dir = prefix / "pfx" / "drive_c" / "Program Files (x86)" / "Internet Explorer"
+            sys32 = prefix / "pfx" / "drive_c" / "windows" / "system32"
+            user_dir = prefix / "pfx" / "drive_c" / "users" / "steamuser"
+            dosdevices = prefix / "pfx" / "dosdevices"
+            for d in (ie_dir, sys32, user_dir, dosdevices):
+                d.mkdir(parents=True)
+
+            live_proton = root / "compatibilitytools.d" / "DroidDeck-Proton 11-14.4" / "files" / "lib" / "wine" / "i386-windows"
+            live_proton.mkdir(parents=True)
+            live_target = live_proton / "kernel32.dll"
+            live_target.write_bytes(b"MZ")
+
+            # Dangling link to a removed older Proton build (host-style path, as in Proton 11-14.2 -> 11-14.4 upgrade)
+            broken_ie = ie_dir / "iexplore.exe"
+            os.symlink(
+                str(root / "compatibilitytools.d" / "DroidDeck-Proton 11-14.2" / "files" / "lib" / "wine" / "i386-windows" / "iexplore.exe"),
+                broken_ie,
+            )
+            # Dangling relative link to a removed Valve Proton depot
+            broken_depot = sys32 / "ntdll.dll"
+            os.symlink(
+                "../../../../steamapps/common/Proton 11.0 (ARM64)/files/lib/wine/aarch64-windows/ntdll.dll",
+                broken_depot,
+            )
+            # Valid symlink to the currently installed Proton: must be kept
+            live_link = sys32 / "kernel32.dll"
+            os.symlink(str(live_target), live_link)
+            # Broken non-Proton user symlink: must be kept
+            broken_user = user_dir / "missing_save"
+            os.symlink("/root/Storage/Saves/nonexistent", broken_user)
+            # Broken symlink in dosdevices (outside drive_c): must be kept
+            broken_dos = dosdevices / "d:"
+            os.symlink("/root/.local/share/Steam/compatibilitytools.d/removed", broken_dos)
+
+            removed = MODULE["prune_dangling_proton_links"](str(prefix))
+            self.assertEqual(2, removed)
+            self.assertFalse(os.path.lexists(broken_ie))
+            self.assertFalse(os.path.lexists(broken_depot))
+            self.assertTrue(os.path.lexists(live_link))
+            self.assertTrue(os.path.lexists(broken_user))
+            self.assertTrue(os.path.lexists(broken_dos))
+
+
 if __name__ == "__main__":
     unittest.main()
 

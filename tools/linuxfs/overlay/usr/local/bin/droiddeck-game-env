@@ -1358,6 +1358,54 @@ def heal_shared_data_locked(root):
     return sorted(unlocked), sorted(cleared)
 
 
+PROTON_LINK_MARKERS = (
+    "/compatibilitytools.d/",
+    "/steamapps/common/proton",
+    "/files/lib/wine/",
+    "/files/lib64/wine/",
+    "/files/share/wine/",
+    "/files/share/default_pfx/",
+    "/files/bin/",
+    "/files/bin-arm64/",
+)
+
+
+def is_proton_link_target(target):
+    low = target.replace("\\", "/").lower()
+    return any(marker in low for marker in PROTON_LINK_MARKERS)
+
+
+def prune_dangling_proton_links(prefix, max_depth=8):
+    """Remove broken symlinks in pfx/drive_c left behind when an older Proton build was deleted.
+
+    Proton's pfx_copy() tests os.path.exists(dst) before calling os.symlink(), which returns False
+    for a dangling symlink and crashes with FileExistsError (errno 17) when upgrading a prefix.
+    """
+    drive_c = Path(prefix) / "pfx" / "drive_c"
+    if drive_c.is_symlink() or not drive_c.is_dir():
+        return 0
+    removed = 0
+    pending = [(str(drive_c), 0)]
+    while pending:
+        current, depth = pending.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_symlink():
+                            target = os.readlink(entry.path)
+                            if is_proton_link_target(target) and not os.path.exists(entry.path):
+                                os.unlink(entry.path)
+                                removed += 1
+                        elif depth < max_depth and entry.is_dir(follow_symlinks=False):
+                            pending.append((entry.path, depth + 1))
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return removed
+
+
 def is_wine_dll_link(path):
     try:
         return os.path.islink(path) and os.path.dirname(os.readlink(path)).endswith(WINE_DLL_DIRS)
@@ -1698,6 +1746,14 @@ def main():
     if waiting:
         components = win_components(prefix_path, app_id, command[0], effective_env)
     if prefix_path and command:
+        try:
+            pruned = prune_dangling_proton_links(prefix_path)
+        except OSError as error:
+            pruned = 0
+            print("droiddeck-game-env: prefix symlink check skipped (%s)" % error, file=sys.stderr)
+        if pruned:
+            print("droiddeck-game-env: removed %d broken Proton symlink(s) from prefix before launch" % pruned,
+                  file=sys.stderr)
         try:
             restored = restore_compatible_system_dlls(prefix_path, command[0], effective_env)
             fixed = repair_foreign_system_dlls(prefix_path, command[0], effective_env)

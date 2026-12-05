@@ -30,6 +30,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Run proot without seccomp | Settings › Performance (`droiddeck://settings/performance`) | proot |
 | proot fast path | Settings › Performance (`droiddeck://settings/performance`) | proot |
 | Run without proot (experimental) | Settings › Performance (`droiddeck://settings/performance`) | proot |
+| Root direct storage (/data/media/0) | Settings › Performance (`droiddeck://settings/performance`) | root, su, fuse, data/media, storage |
 | Draw the cursor inside gamescope | Settings › Performance (`droiddeck://settings/performance`) | mouse, cursor |
 | Host name | Settings › Performance (`droiddeck://settings/performance`) | name |
 | Controller | Settings › Controller (`droiddeck://settings/controller`) | gamepad, buttons, mapping, profile, remap |
