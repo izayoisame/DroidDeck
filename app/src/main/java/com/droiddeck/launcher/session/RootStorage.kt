@@ -336,65 +336,70 @@ object RootStorage {
             val roots = validPids.joinToString(" ")
             sb.append(
                 """
-                roots="$roots"
-                all=""
-                frontier="${'$'}roots"
-                while [ -n "${'$'}frontier" ]; do
-                  next=""
-                  for d in /proc/[0-9]*; do
-                    p="${'$'}{d#/proc/}"
-                    [ -r "${'$'}d/stat" ] || continue
-                    s=${'$'}(cat "${'$'}d/stat" 2>/dev/null) || continue
-                    rest="${'$'}{s##*) }"
-                    set -- ${'$'}rest
-                    pp="${'$'}2"
-                    case " ${'$'}frontier " in
-                      *" ${'$'}pp "*)
-                        case " ${'$'}roots ${'$'}all ${'$'}next " in
-                          *" ${'$'}p "*) ;;
-                          *) next="${'$'}next ${'$'}p" ;;
-                        esac
-                        ;;
+                roots=""
+                for p in $roots; do
+                  [ -d "/proc/${'$'}p" ] && roots="${'$'}roots ${'$'}p"
+                done
+                if [ -n "${'$'}roots" ]; then
+                  all=""
+                  frontier="${'$'}roots"
+                  while [ -n "${'$'}frontier" ]; do
+                    next=""
+                    for d in /proc/[0-9]*; do
+                      p="${'$'}{d#/proc/}"
+                      [ -r "${'$'}d/stat" ] || continue
+                      read -r s < "${'$'}d/stat" 2>/dev/null || continue
+                      rest="${'$'}{s##*) }"
+                      set -- ${'$'}rest
+                      pp="${'$'}2"
+                      case " ${'$'}frontier " in
+                        *" ${'$'}pp "*)
+                          case " ${'$'}roots ${'$'}all ${'$'}next " in
+                            *" ${'$'}p "*) ;;
+                            *) next="${'$'}next ${'$'}p" ;;
+                          esac
+                          ;;
+                      esac
+                    done
+                    all="${'$'}all ${'$'}next"
+                    frontier="${'$'}next"
+                  done
+                  wines=""
+                  for p in ${'$'}all; do
+                    read -r c < "/proc/${'$'}p/comm" 2>/dev/null || continue
+                    case "${'$'}c" in
+                      wineserver*) kill -15 "${'$'}p" 2>/dev/null; wines="${'$'}wines ${'$'}p" ;;
                     esac
                   done
-                  all="${'$'}all ${'$'}next"
-                  frontier="${'$'}next"
-                done
-                wines=""
-                for p in ${'$'}all; do
-                  c=${'$'}(cat "/proc/${'$'}p/comm" 2>/dev/null) || continue
-                  case "${'$'}c" in
-                    wineserver*) kill -15 "${'$'}p" 2>/dev/null; wines="${'$'}wines ${'$'}p" ;;
-                  esac
-                done
-                if [ -n "${'$'}wines" ]; then
+                  if [ -n "${'$'}wines" ]; then
+                    i=0
+                    while [ "${'$'}i" -lt 15 ]; do
+                      alive=0
+                      for p in ${'$'}wines; do
+                        [ -d "/proc/${'$'}p" ] && alive=1 && break
+                      done
+                      [ "${'$'}alive" -eq 0 ] && break
+                      sleep 0.1 2>/dev/null || sleep 1
+                      i=${'$'}((i + 1))
+                    done
+                  fi
+                  for p in ${'$'}roots; do
+                    kill -15 "${'$'}p" 2>/dev/null
+                  done
                   i=0
                   while [ "${'$'}i" -lt 15 ]; do
                     alive=0
-                    for p in ${'$'}wines; do
+                    for p in ${'$'}roots; do
                       [ -d "/proc/${'$'}p" ] && alive=1 && break
                     done
                     [ "${'$'}alive" -eq 0 ] && break
                     sleep 0.1 2>/dev/null || sleep 1
                     i=${'$'}((i + 1))
                   done
-                fi
-                for p in ${'$'}roots; do
-                  kill -15 "${'$'}p" 2>/dev/null
-                done
-                i=0
-                while [ "${'$'}i" -lt 15 ]; do
-                  alive=0
-                  for p in ${'$'}roots; do
-                    [ -d "/proc/${'$'}p" ] && alive=1 && break
+                  for p in ${'$'}roots ${'$'}all; do
+                    kill -9 "${'$'}p" 2>/dev/null
                   done
-                  [ "${'$'}alive" -eq 0 ] && break
-                  sleep 0.1 2>/dev/null || sleep 1
-                  i=${'$'}((i + 1))
-                done
-                for p in ${'$'}roots ${'$'}all; do
-                  kill -9 "${'$'}p" 2>/dev/null
-                done
+                fi
                 """.trimIndent(),
             )
             sb.append('\n')

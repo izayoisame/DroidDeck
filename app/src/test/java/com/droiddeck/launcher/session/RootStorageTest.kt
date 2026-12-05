@@ -90,7 +90,7 @@ class RootStorageTest {
                 "/data/user/0/com.droiddeck.launcher/files/session",
             ),
         )
-        assertTrue(script.contains("roots=\"2622 2612\""))
+        assertTrue(script.contains("for p in 2622 2612; do"))
         assertTrue(script.contains("wineserver*"))
         assertTrue(script.contains("kill -15"))
         assertTrue(script.contains("kill -9"))
