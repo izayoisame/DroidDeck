@@ -312,7 +312,8 @@ def stageGogNotices = tasks.register('stageGogNotices', Copy) {
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('gogNotices'))
 tasks.named('preBuild').configure { dependsOn(stageGogNotices) }
 
-if (!ciBuild) {
+def bundlePacks = !ciBuild || providers.environmentVariable('DROIDDECK_BUNDLE_PACKS').getOrNull() == '1'
+if (bundlePacks) {
     def stageLocalPacks = tasks.register('stageLocalPacks', Sync) {
         from(layout.buildDirectory.dir('packs')) { include '*.tar.zst' }
         into(layout.buildDirectory.dir('localPackAssets/packs'))
