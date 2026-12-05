@@ -87,6 +87,7 @@ internal object SettingsIndex {
         s(SettingsSection.PERFORMANCE, R.string.perf_seccomp, "proot"),
         s(SettingsSection.PERFORMANCE, R.string.perf_fastpath, "proot"),
         s(SettingsSection.PERFORMANCE, R.string.perf_native_userland, "proot"),
+        s(SettingsSection.PERFORMANCE, R.string.perf_root_direct_storage, "root", "su", "fuse", "data/media", "storage"),
         s(SettingsSection.PERFORMANCE, R.string.perf_cursor_composite, "mouse", "cursor"),
         s(SettingsSection.PERFORMANCE, R.string.perf_hostname, "name"),
 

@@ -49,6 +49,8 @@ fun PerformancePage(
     prootNoSeccomp: Boolean,
     prootFastPath: Boolean,
     nativeUserland: Boolean,
+    rootDirectStorage: Boolean,
+    rootDirectStorageChecking: Boolean,
     cursorComposite: Boolean,
     guestHostname: String,
     phantomWarning: String?,
@@ -67,6 +69,7 @@ fun PerformancePage(
     onProotNoSeccomp: (Boolean) -> Unit,
     onProotFastPath: (Boolean) -> Unit,
     onNativeUserland: (Boolean) -> Unit,
+    onRootDirectStorage: (Boolean) -> Unit,
     onCursorComposite: (Boolean) -> Unit,
     onGuestHostname: (String) -> Unit,
     onClientCore: (Int, Boolean) -> Unit,
@@ -169,6 +172,13 @@ fun PerformancePage(
                 host, "nativeuserland", stringResource(R.string.perf_native_userland),
                 stringResource(R.string.perf_native_userland_hint),
                 nativeUserland, onChange = onNativeUserland,
+            )
+            ToggleRow(
+                host, "rootdirectstorage", stringResource(R.string.perf_root_direct_storage),
+                if (rootDirectStorageChecking) stringResource(R.string.perf_root_direct_storage_checking)
+                else stringResource(R.string.perf_root_direct_storage_hint),
+                rootDirectStorage, enabled = !rootDirectStorageChecking,
+                onChange = onRootDirectStorage,
             )
             ToggleRow(
                 host, "cursorcomposite", stringResource(R.string.perf_cursor_composite),

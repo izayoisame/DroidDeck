@@ -285,6 +285,7 @@ object DeviceReport {
         k("pace cores", SessionPrefs.paceCores(context))
         k("proot without seccomp", SessionPrefs.prootNoSeccomp(context))
         k("native userland (no proot)", SessionPrefs.nativeUserland(context))
+        k("root direct storage (/data/media)", SessionPrefs.rootDirectStorage(context))
         k("proot fast path", SessionPrefs.prootFastPath(context))
         k("proot binary", LinuxRuntime.prootSource(context) + " " + LinuxRuntime.prootBinary(context).path)
         k("proot fast path (eligible)", com.droiddeck.launcher.runtime.ProotFastPath.enabled(context))

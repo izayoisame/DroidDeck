@@ -203,6 +203,8 @@ static int is_shared_storage_src(const char *src) {
     if (!src || src[0] != '/') return 0;
     if (is_path_prefix(src, "/storage/emulated", 17) ||
         is_path_prefix(src, "/sdcard", 7) ||
+        is_path_prefix(src, "/data/media", 11) ||
+        is_path_prefix(src, "/mnt/media_rw", 13) ||
         is_path_prefix(src, "/mnt/user", 9)) return 1;
     // External SD cards / USB OTG under /storage/<UUID>, excluding /storage/self (tmpfs with symlinks)
     if (strncmp(src, "/storage/", 9) == 0 && src[9] != '\0' && !is_path_prefix(src, "/storage/self", 13))
@@ -210,17 +212,19 @@ static int is_shared_storage_src(const char *src) {
     return 0;
 }
 
-// Shared Android storage (/storage/emulated/0, SD cards, FAT/exFAT/sdcardfs/MediaProvider FUSE)
-// cannot store POSIX symlinks. Detecting this once per bind lets path translation skip the
+// Shared Android storage (/storage/emulated/0, /data/media/0, SD cards, FAT/exFAT/sdcardfs/MediaProvider FUSE)
+// does not store POSIX symlinks. Detecting this once per bind lets path translation skip the
 // per-component raw_readlinkat() loop (which otherwise turns every open/stat into 2*depth+1
-// cross-process FUSE round-trips into Android's MediaProvider).
+// syscalls or cross-process FUSE round-trips into Android's MediaProvider).
 static int bind_no_symlinks(struct ddnatv_bind *b) {
     if (!b) return 0;
     int cached = __atomic_load_n(&b->no_symlinks, __ATOMIC_RELAXED);
     if (cached != 0) return cached == 1;
     int val = 2;
 #if defined(__aarch64__) && !defined(DDNATV_HOST_TEST)
-    if (is_path_prefix(b->src, "/storage/emulated", 17) || is_path_prefix(b->src, "/sdcard", 7)) {
+    if (is_path_prefix(b->src, "/storage/emulated", 17) ||
+        is_path_prefix(b->src, "/sdcard", 7) ||
+        is_path_prefix(b->src, "/data/media", 11)) {
         val = 1;
     } else {
         struct statfs st;
@@ -243,7 +247,7 @@ static int bind_no_symlinks(struct ddnatv_bind *b) {
 static int host_in_no_symlinks_bind(const char *host) {
     if (!host || host[0] != '/') return 0;
 #if defined(__aarch64__) && !defined(DDNATV_HOST_TEST)
-    if (is_path_prefix(host, "/storage/emulated", 17)) return 1;
+    if (is_path_prefix(host, "/storage/emulated", 17) || is_path_prefix(host, "/data/media", 11)) return 1;
     struct ddnatv_bind *best = NULL;
     for (int i = 0; i < g_nbinds; i++) {
         struct ddnatv_bind *b = &g_binds[i];

@@ -1036,6 +1036,12 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("nativeUserland", on).apply()
     }
 
+    fun rootDirectStorage(context: Context): Boolean = prefs(context).getBoolean("rootDirectStorage", false)
+
+    fun setRootDirectStorage(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("rootDirectStorage", on).apply()
+    }
+
     fun prootFastPath(context: Context): Boolean = prefs(context).getBoolean("prootFastPath", true)
 
     fun setProotFastPath(context: Context, on: Boolean) {

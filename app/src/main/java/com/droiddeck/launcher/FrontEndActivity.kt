@@ -190,6 +190,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var prootNoSeccomp by mutableStateOf(false)
     private var prootFastPath by mutableStateOf(true)
     private var nativeUserland by mutableStateOf(true)
+    private var rootDirectStorage by mutableStateOf(false)
+    private var rootDirectStorageChecking by mutableStateOf(false)
     private var cursorComposite by mutableStateOf(true)
     private var guestHostname by mutableStateOf(SessionPrefs.DEFAULT_GUEST_HOSTNAME)
     private var phantomWarning by mutableStateOf<String?>(null)
@@ -2935,7 +2937,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             fsyncFirst = fsyncFirst,
             gamescopeRealtime = gamescopeRealtime,
             gpuClockPin = gpuClockPin,
-            prootNoSeccomp = prootNoSeccomp, prootFastPath = prootFastPath, nativeUserland = nativeUserland, cursorComposite = cursorComposite,
+            prootNoSeccomp = prootNoSeccomp, prootFastPath = prootFastPath, nativeUserland = nativeUserland,
+            rootDirectStorage = rootDirectStorage, rootDirectStorageChecking = rootDirectStorageChecking,
+            cursorComposite = cursorComposite,
             guestHostname = guestHostname, phantomWarning = phantomWarning,
             onClientOverride = { on -> SessionPrefs.setClientCpusOverride(this, on); clientOverride = on },
             onPaceCores = { on -> SessionPrefs.setPaceCores(this, on); paceCores = on },
@@ -2952,6 +2956,40 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             onProotNoSeccomp = { on -> SessionPrefs.setProotNoSeccomp(this, on); prootNoSeccomp = on },
             onProotFastPath = { on -> SessionPrefs.setProotFastPath(this, on); prootFastPath = on },
             onNativeUserland = { on -> SessionPrefs.setNativeUserland(this, on); nativeUserland = on },
+            onRootDirectStorage = { on ->
+                if (!on) {
+                    SessionPrefs.setRootDirectStorage(this, false)
+                    rootDirectStorage = false
+                } else if (!rootDirectStorageChecking) {
+                    rootDirectStorageChecking = true
+                    Thread({
+                        val result = com.droiddeck.launcher.session.RootStorage.probe(this)
+                        runOnUiThread {
+                            rootDirectStorageChecking = false
+                            when (result) {
+                                is com.droiddeck.launcher.session.RootStorage.ProbeResult.Success -> {
+                                    SessionPrefs.setRootDirectStorage(this, true)
+                                    rootDirectStorage = true
+                                    android.widget.Toast.makeText(
+                                        this,
+                                        getString(R.string.perf_root_direct_storage_enabled, result.realRoot),
+                                        android.widget.Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                                is com.droiddeck.launcher.session.RootStorage.ProbeResult.Failure -> {
+                                    SessionPrefs.setRootDirectStorage(this, false)
+                                    rootDirectStorage = false
+                                    android.widget.Toast.makeText(
+                                        this,
+                                        getString(R.string.perf_root_direct_storage_failed, result.reason),
+                                        android.widget.Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            }
+                        }
+                    }, "root-storage-probe").start()
+                }
+            },
             onCursorComposite = { on -> SessionPrefs.setCursorComposite(this, on); cursorComposite = on },
             onGuestHostname = { name -> SessionPrefs.setGuestHostname(this, name) },
             onClientCore = { core, on ->
@@ -3265,6 +3303,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         prootNoSeccomp = SessionPrefs.prootNoSeccomp(this)
         prootFastPath = SessionPrefs.prootFastPath(this)
         nativeUserland = SessionPrefs.nativeUserland(this)
+        rootDirectStorage = SessionPrefs.rootDirectStorage(this)
         cursorComposite = SessionPrefs.cursorComposite(this)
         guestHostname = SessionPrefs.guestHostname(this)
         refreshPhantomStatus()
