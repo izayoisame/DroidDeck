@@ -459,7 +459,7 @@ static const char *rewrite_path_in_root(const char *path, char *buffer, size_t b
     for (int i = 0; i < g_nbinds; i++) {
         struct ddnatv_bind *b = &g_binds[i];
         if (path[1] == b->dst[1] && is_path_prefix(path, b->dst, b->dst_len)) {
-            if (b->identity) return path;
+            if (b->identity) return resolve_drive_links(path, buffer, bufsize);
             if (strstr(path + b->dst_len, "/..") && climbs_past_root("", path + b->dst_len))
                 return rewrite_normalized_in_root(path, buffer, bufsize);
             size_t n = ddnatv_append(buffer, bufsize, 0, b->src, b->src_len);
@@ -753,18 +753,29 @@ static int is_proc_fd_link(const char *path) {
 // reports as its real place (getcwd(), /proc/self/cwd and fd links). Wine found no DOS drive for
 // Sekiro's folder on the SD card library ("starting in the Windows directory"), and the game quit.
 // Rewrites buf[0..len) in place when the guest path fits in cap; returns the new length.
-static size_t guest_path_of_mount_source(char *buf, size_t len, size_t cap, int *converted) {
-    if (converted) *converted = 0;
+static const struct ddnatv_bind *find_mount_source_bind(const char *buf, size_t len, size_t cap) {
     const struct ddnatv_bind *best = NULL;
     for (int i = 0; i < g_nbinds; i++) {
         const struct ddnatv_bind *b = &g_binds[i];
         if (b->identity || get_rootfs_subpath(b->src) != NULL || len < b->src_len) continue;
         if (memcmp(buf, b->src, b->src_len) != 0 || (len > b->src_len && buf[b->src_len] != '/')) continue;
+        if (cap > 0 && b->dst_len + (len - b->src_len) + 1 > cap) continue;
         if (!best || b->src_len > best->src_len || (b->src_len == best->src_len && b->order < best->order)) best = b;
     }
+    return best;
+}
+
+static size_t guest_path_of_mount_source_needed(const char *buf, size_t len) {
+    const struct ddnatv_bind *best = find_mount_source_bind(buf, len, 0);
+    if (!best) return 0;
+    return best->dst_len + (len - best->src_len) + 1;
+}
+
+static size_t guest_path_of_mount_source(char *buf, size_t len, size_t cap, int *converted) {
+    if (converted) *converted = 0;
+    const struct ddnatv_bind *best = find_mount_source_bind(buf, len, cap);
     if (!best) return len;
     size_t rest = len - best->src_len;
-    if (best->dst_len + rest + 1 > cap) return len;
     memmove(buf + best->dst_len, buf + best->src_len, rest);
     memcpy(buf, best->dst, best->dst_len);
     buf[best->dst_len + rest] = '\0';
@@ -961,7 +972,7 @@ static int ddnatv_at_name_possible(const char *rel) {
     if (g_n_at_next_names == 0 || rel[0] == '.') return 1;
     const char *slash = strchr(rel, '/');
     size_t len = slash ? (size_t)(slash - rel) : strlen(rel);
-    if (slash && strstr(slash, "dosdevices")) return 1;
+    if (strstr(rel, "dosdevices")) return 1;
     char c0 = rel[0];
     for (int i = 0; i < g_n_at_next_names; i++) {
         if (g_at_next_names[i].len == len && g_at_next_names[i].name[0] == c0 &&

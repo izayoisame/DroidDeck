@@ -79,4 +79,22 @@ class RootStorageTest {
             fields.toTypedArray(),
         )
     }
+
+    @Test
+    fun buildTeardownScript_flushesWineserverKillsTreeAndFixesOwnership() {
+        val script = RootStorage.buildTeardownScript(
+            pids = listOf(2622, 2612, -1, 2622),
+            appUid = 10387,
+            fixupPaths = listOf(
+                "/data/user/0/com.droiddeck.launcher/files/logs/test'dir",
+                "/data/user/0/com.droiddeck.launcher/files/session",
+            ),
+        )
+        assertTrue(script.contains("roots=\"2622 2612\""))
+        assertTrue(script.contains("wineserver*"))
+        assertTrue(script.contains("kill -15"))
+        assertTrue(script.contains("kill -9"))
+        assertTrue(script.contains("chown -R 10387:10387 '/data/user/0/com.droiddeck.launcher/files/logs/test'\"'\"'dir'"))
+        assertTrue(script.contains("chown -R 10387:10387 '/data/user/0/com.droiddeck.launcher/files/session'"))
+    }
 }

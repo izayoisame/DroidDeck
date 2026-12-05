@@ -635,7 +635,7 @@
     <string name="perf_native_userland">不使用 proot 运行（实验性）</string>
     <string name="perf_native_userland_hint">Linux 环境直接运行在 Android 上。从下次会话起生效。若有程序无法启动，请关闭此项。</string>
     <string name="perf_root_direct_storage">使用 Root 直通真实存储路径（/data/media/0）</string>
-    <string name="perf_root_direct_storage_hint">需要 Root（su）权限。启动会话时降回应用 UID 并附加 media_rw 组，将 /storage/emulated/0 直接映射到底层 /data/media/0 以彻底绕过 Android FUSE，大幅加速游戏加载。从下次会话起生效。</string>
+    <string name="perf_root_direct_storage_hint">需要 Root（su）权限。通过 su 保持完整底层文件访问权限（并设置应用 GID），将 /storage/emulated/0 直接映射到底层 /data/media/0 以彻底绕过 Android FUSE，大幅加速游戏加载。从下次会话起生效。</string>
     <string name="perf_root_direct_storage_checking">正在检测 Root 与 /data/media/0 访问权限…</string>
     <string name="perf_root_direct_storage_enabled">已启用 Root 真实路径直通（%1$s），下次启动会话生效。</string>
     <string name="perf_root_direct_storage_failed">无法启用 Root 真实路径直通：%1$s</string>

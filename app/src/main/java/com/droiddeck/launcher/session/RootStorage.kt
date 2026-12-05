@@ -13,11 +13,12 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Optional, user-enabled root fast-path that runs the Linux session through `su` + `libddrootexec.so`,
- * immediately drops UID/GID back to the app's own UID/GID while retaining `media_rw` (1023)
- * supplementary group and `su`'s SELinux domain (with AT_SECURE=0 so ld.so honors LD_PRELOAD),
- * and rewrites `/storage/emulated/<user>` binds to the underlying ext4/f2fs `/data/media/<user>`
- * path (and external `/storage/<UUID>` to `/mnt/media_rw/<UUID>` when accessible) to completely
- * bypass Android's MediaProvider FUSE layer.
+ * keeping UID 0 (root) for full read/write access across `/data/media/0` subdirectories regardless of
+ * per-app owner/mode while setting the primary GID to the app's own GID (plus `media_rw`
+ * supplementary groups, `umask 0002`, and `AT_SECURE=0` so ld.so honors LD_PRELOAD), and rewrites
+ * `/storage/emulated/<user>` binds to the underlying ext4/f2fs `/data/media/<user>` path (and
+ * external `/storage/<UUID>` to `/mnt/media_rw/<UUID>` when accessible) to completely bypass
+ * Android's MediaProvider FUSE layer.
  */
 object RootStorage {
     private const val TAG = "RootStorage"
@@ -195,11 +196,11 @@ object RootStorage {
     ): Pair<Boolean, String> {
         val spec = nextSpecFile(context, "root-probe")
         return try {
-            val uid = Process.myUid()
+            val gid = Process.myUid()
             spec.writeBytes(
                 encodeSpec(
-                    uid = uid,
-                    gid = uid,
+                    uid = 0,
+                    gid = gid,
                     groups = currentSupplementaryGroups(),
                     pidFile = "",
                     cwd = "",
@@ -285,11 +286,11 @@ object RootStorage {
     ): List<String> {
         val helper = helperFile(context)
         val spec = nextSpecFile(context, "root-exec")
-        val uid = Process.myUid()
+        val gid = Process.myUid()
         spec.writeBytes(
             encodeSpec(
-                uid = uid,
-                gid = uid,
+                uid = 0,
+                gid = gid,
                 groups = currentSupplementaryGroups(),
                 pidFile = pidFile?.path.orEmpty(),
                 cwd = cwd,
@@ -322,5 +323,119 @@ object RootStorage {
         }
         runCatching { pidFile.delete() }
         return fallbackPid
+    }
+
+    internal fun buildTeardownScript(
+        pids: List<Int>,
+        appUid: Int,
+        fixupPaths: List<String>,
+    ): String {
+        val validPids = pids.filter { it > 1 }.distinct()
+        val sb = StringBuilder(1024)
+        if (validPids.isNotEmpty()) {
+            val roots = validPids.joinToString(" ")
+            sb.append(
+                """
+                roots="$roots"
+                all=""
+                frontier="${'$'}roots"
+                while [ -n "${'$'}frontier" ]; do
+                  next=""
+                  for d in /proc/[0-9]*; do
+                    p="${'$'}{d#/proc/}"
+                    [ -r "${'$'}d/stat" ] || continue
+                    s=${'$'}(cat "${'$'}d/stat" 2>/dev/null) || continue
+                    rest="${'$'}{s##*) }"
+                    set -- ${'$'}rest
+                    pp="${'$'}2"
+                    case " ${'$'}frontier " in
+                      *" ${'$'}pp "*)
+                        case " ${'$'}roots ${'$'}all ${'$'}next " in
+                          *" ${'$'}p "*) ;;
+                          *) next="${'$'}next ${'$'}p" ;;
+                        esac
+                        ;;
+                    esac
+                  done
+                  all="${'$'}all ${'$'}next"
+                  frontier="${'$'}next"
+                done
+                wines=""
+                for p in ${'$'}all; do
+                  c=${'$'}(cat "/proc/${'$'}p/comm" 2>/dev/null) || continue
+                  case "${'$'}c" in
+                    wineserver*) kill -15 "${'$'}p" 2>/dev/null; wines="${'$'}wines ${'$'}p" ;;
+                  esac
+                done
+                if [ -n "${'$'}wines" ]; then
+                  i=0
+                  while [ "${'$'}i" -lt 15 ]; do
+                    alive=0
+                    for p in ${'$'}wines; do
+                      [ -d "/proc/${'$'}p" ] && alive=1 && break
+                    done
+                    [ "${'$'}alive" -eq 0 ] && break
+                    sleep 0.1 2>/dev/null || sleep 1
+                    i=${'$'}((i + 1))
+                  done
+                fi
+                for p in ${'$'}roots; do
+                  kill -15 "${'$'}p" 2>/dev/null
+                done
+                i=0
+                while [ "${'$'}i" -lt 15 ]; do
+                  alive=0
+                  for p in ${'$'}roots; do
+                    [ -d "/proc/${'$'}p" ] && alive=1 && break
+                  done
+                  [ "${'$'}alive" -eq 0 ] && break
+                  sleep 0.1 2>/dev/null || sleep 1
+                  i=${'$'}((i + 1))
+                done
+                for p in ${'$'}roots ${'$'}all; do
+                  kill -9 "${'$'}p" 2>/dev/null
+                done
+                """.trimIndent(),
+            )
+            sb.append('\n')
+        }
+        if (appUid > 0) {
+            for (path in fixupPaths.distinct()) {
+                if (path.isBlank()) continue
+                val q = shellQuote(path)
+                sb.append("[ -e ").append(q).append(" ] && chown -R ").append(appUid).append(':').append(appUid)
+                    .append(' ').append(q).append(" 2>/dev/null || true\n")
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Tears down root-owned guest processes (and their descendants, flushing wineserver first)
+     * and restores ownership of session/log/runtime directories back to [appUid] so log collection
+     * and subsequent non-root sessions remain fully accessible.
+     */
+    fun teardownRootProcessTree(
+        suPrefix: List<String>,
+        pids: List<Int>,
+        appUid: Int,
+        fixupDirs: List<File>,
+        timeoutSec: Long = 8L,
+    ) {
+        val script = buildTeardownScript(pids, appUid, fixupDirs.map { it.path })
+        if (script.isBlank()) return
+        try {
+            val proc = ProcessBuilder(suPrefix + listOf(script)).redirectErrorStream(true).start()
+            val drained = Thread({
+                runCatching { proc.inputStream.bufferedReader().use { it.readText() } }
+            }, "root-teardown-io").apply { isDaemon = true; start() }
+            if (!proc.waitFor(timeoutSec, TimeUnit.SECONDS)) {
+                Log.w(TAG, "root teardown timed out after ${timeoutSec}s")
+                proc.destroyForcibly()
+            }
+            drained.join(300)
+        } catch (e: Exception) {
+            Log.w(TAG, "root teardown failed: ${e.message}")
+        }
     }
 }

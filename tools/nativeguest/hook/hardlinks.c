@@ -450,7 +450,7 @@ static void present_owner_as_root(uid_t *uid, gid_t *gid) {
     uid_t app_uid = __atomic_load_n(&g_app_uid, __ATOMIC_RELAXED);
     gid_t app_gid = __atomic_load_n(&g_app_gid, __ATOMIC_RELAXED);
     if (app_uid == (uid_t)-1) return;
-    if (uid && *uid == app_uid) *uid = 0;
+    if (uid && (*uid == app_uid || (app_uid == 0 && app_gid != 0 && *uid == (uid_t)app_gid))) *uid = 0;
     if (gid && *gid == app_gid) *gid = 0;
 }
 

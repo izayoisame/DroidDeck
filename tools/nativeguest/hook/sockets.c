@@ -235,8 +235,10 @@ ssize_t sendmsg(int sockfd, const struct msghdr *msg, int flags) {
 }
 
 static void present_peer_as_root(struct ucred *cred) {
-    if (cred->uid == (uid_t)call_orig_syscall(DDNATV_NR_REAL_GETUID, 0, 0, 0, 0, 0, 0)) cred->uid = 0;
-    if (cred->gid == (gid_t)call_orig_syscall(DDNATV_NR_REAL_GETGID, 0, 0, 0, 0, 0, 0)) cred->gid = 0;
+    uid_t real_uid = (uid_t)call_orig_syscall(DDNATV_NR_REAL_GETUID, 0, 0, 0, 0, 0, 0);
+    gid_t real_gid = (gid_t)call_orig_syscall(DDNATV_NR_REAL_GETGID, 0, 0, 0, 0, 0, 0);
+    if (cred->uid == real_uid || (real_uid == 0 && real_gid != 0 && cred->uid == (uid_t)real_gid)) cred->uid = 0;
+    if (cred->gid == real_gid) cred->gid = 0;
 }
 
 // A server compares a peer's credentials with the user the peer claims, which is getuid()'s 0

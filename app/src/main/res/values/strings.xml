@@ -668,7 +668,7 @@
     <string name="perf_native_userland">Run without proot (experimental)</string>
     <string name="perf_native_userland_hint">Starts the Linux side directly on Android. Applies to the next session. Turn off if something fails to start.</string>
     <string name="perf_root_direct_storage">Root direct storage (/data/media/0)</string>
-    <string name="perf_root_direct_storage_hint">Requires root (su). Maps /storage/emulated/0 directly to /data/media/0 while dropping back to the app UID with media_rw access, bypassing Android FUSE for faster game loading. Applies to the next session.</string>
+    <string name="perf_root_direct_storage_hint">Requires root (su). Runs the guest session via su with the app GID and maps /storage/emulated/0 directly to /data/media/0, bypassing Android FUSE for faster game loading. Applies to the next session.</string>
     <string name="perf_root_direct_storage_checking">Checking root access to /data/media/0…</string>
     <string name="perf_root_direct_storage_enabled">Root direct storage enabled (%1$s). Takes effect on the next session.</string>
     <string name="perf_root_direct_storage_failed">Could not enable root direct storage: %1$s</string>

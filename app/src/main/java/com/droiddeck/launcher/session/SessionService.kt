@@ -68,6 +68,7 @@ class SessionService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var sessionPid = -1
     private var sessionProxyPid = -1
+    private var sessionRootSuPrefix: List<String>? = null
     private val auxiliaryProcesses = HashMap<Int, Long>()
     private val auxiliaryProcessesLock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -906,13 +907,23 @@ class SessionService : Service() {
             }
             abandonStart(gen, sessionDir, started)
             if (pid > 1 || proxyPid > 1) Thread({
-                if (pid > 1) teardown(pid)
-                if (proxyPid > 1) teardown(proxyPid)
+                if (rootSession != null) {
+                    RootStorage.teardownRootProcessTree(
+                        rootSession.suPrefix,
+                        listOf(pid, proxyPid),
+                        android.os.Process.myUid(),
+                        listOf(sessionDir, sessionRoot, LinuxRuntime.liveDir(this), File(root, "tmp/.wine-0")),
+                    )
+                } else {
+                    if (pid > 1) teardown(pid)
+                    if (proxyPid > 1) teardown(proxyPid)
+                }
             }, "session-teardown").start()
             return
         }
         sessionPid = pid
         sessionProxyPid = proxyPid
+        sessionRootSuPrefix = rootSession?.suPrefix
         if (pid > 1) {
             raiseTracer(pid, gen)
             SessionEvents.guestStarted(pid)
@@ -2347,12 +2358,14 @@ class SessionService : Service() {
             return
         }
         completeNativeSleep()
+        var activeRootSuPrefix: List<String>? = null
         val (ended, endedArch) = synchronized(stopLock) {
             if (gen != null && gen != sessionGen) return
             cancelQueuedSteamGame()
             gameExitWatchToken++
             // also when startup stopped before the guest ran
             com.droiddeck.launcher.runtime.NativeGuest.sessionMode = null
+            activeRootSuPrefix = RootStorage.activeSession?.suPrefix
             RootStorage.activeSession = null
             if (!SessionState.running) return
             if (relaunch) SessionState.confirmRelaunchStop()
@@ -2385,6 +2398,8 @@ class SessionService : Service() {
         sessionPid = -1
         val proxyPid = sessionProxyPid
         sessionProxyPid = -1
+        val rootSuPrefix = sessionRootSuPrefix ?: activeRootSuPrefix
+        sessionRootSuPrefix = null
         // The kept shell goes through the same teardown, which reads its descendants before signalling it.
         val shell = SessionTerminal.detach(sessionGen)?.let { pid -> readStat(pid)?.second?.let { pid to it } }
         val auxiliary = synchronized(auxiliaryProcessesLock) {
@@ -2410,14 +2425,29 @@ class SessionService : Service() {
         FakeInputWriter.releaseAllRingSlots()
         com.droiddeck.launcher.input.SteamTouchDevice.release()
         val steamClientMayRun = SessionState.mode == MODE_STEAM || SessionState.mode == MODE_DESKTOP
+        val rootFixupDirs = listOfNotNull(
+            ended,
+            LinuxRuntime.sessionRoot(this),
+            LinuxRuntime.liveDir(this),
+            File(LinuxRuntime.rootDir(this), "tmp/.wine-0"),
+        )
         val finishAfterTeardown: () -> Unit = {
-            if (prootPid > 1 || proxyPid > 1 || auxiliary.isNotEmpty()) {
+            if (prootPid > 1 || proxyPid > 1 || auxiliary.isNotEmpty() || rootSuPrefix != null) {
                 Thread({
-                    if (prootPid > 1 && steamClientMayRun) askSteamToExit(prootPid)
+                    if (prootPid > 1 && steamClientMayRun && rootSuPrefix == null) askSteamToExit(prootPid)
                     com.droiddeck.launcher.stores.gog.GogComet.end(stoppedSession)
                     auxiliary.forEach { (pid, started) -> teardown(pid, started) }
-                    if (prootPid > 1) teardown(prootPid)
-                    if (proxyPid > 1 && proxyPid != prootPid) teardown(proxyPid)
+                    if (rootSuPrefix != null) {
+                        RootStorage.teardownRootProcessTree(
+                            rootSuPrefix,
+                            listOf(prootPid, proxyPid),
+                            android.os.Process.myUid(),
+                            rootFixupDirs,
+                        )
+                    } else {
+                        if (prootPid > 1) teardown(prootPid)
+                        if (proxyPid > 1 && proxyPid != prootPid) teardown(proxyPid)
+                    }
                     killGuestLeftovers()
                     pruneSystemVulkanRuntime()
                     finishSessionStop(status, stoppedGen, collectEnded)

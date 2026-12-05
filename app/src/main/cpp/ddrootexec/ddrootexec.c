@@ -1,7 +1,7 @@
-// libddrootexec.so: drops root (su) back to the app's UID/GID while adding media_rw
-// supplementary groups and keeping su's SELinux domain, then execs the Linux guest session
-// with AT_SECURE=0 so ld.so honors LD_PRELOAD and /data/media/0 is directly accessible
-// without Android MediaProvider FUSE overhead.
+// libddrootexec.so: runs the Linux guest session from `su` with the requested UID (0 for full
+// /data/media/0 access across app-owned subdirectories) and the app's primary GID + supplementary
+// groups (with umask 0002 when keeping UID 0 so newly created files stay group-writable by the
+// app), keeping AT_SECURE=0 so ld.so honors LD_PRELOAD while bypassing Android MediaProvider FUSE.
 //
 // usage: libddrootexec.so <spec-file>
 //
@@ -23,6 +23,7 @@
 #define SYS_setresuid  147
 #define SYS_setresgid  149
 #define SYS_setgroups  159
+#define SYS_umask      166
 #define SYS_getpid     172
 #define SYS_getuid     174
 #define SYS_execve     221
@@ -228,6 +229,9 @@ __attribute__((used, noreturn)) static void ddrootexec_main(uintptr_t *sp) {
         if (r < 0) die("setresgid failed", 0, r);
         r = sys6(SYS_setresuid, (long)target_uid, (long)target_uid, (long)target_uid, 0, 0, 0);
         if (r < 0) die("setresuid failed", 0, r);
+        if (target_uid == 0 && target_gid != 0) {
+            sys6(SYS_umask, 0002, 0, 0, 0, 0, 0);
+        }
     } else if (cur_uid != (long)target_uid) {
         die("not running as root", 0, cur_uid);
     }
@@ -237,7 +241,7 @@ __attribute__((used, noreturn)) static void ddrootexec_main(uintptr_t *sp) {
     }
 
     if (pid_file[0]) {
-        int pfd = (int)sys6(SYS_openat, AT_FDCWD_, (long)pid_file, O_WRONLY_ | O_CREAT_ | O_TRUNC_ | O_CLOEXEC_, 0600, 0, 0);
+        int pfd = (int)sys6(SYS_openat, AT_FDCWD_, (long)pid_file, O_WRONLY_ | O_CREAT_ | O_TRUNC_ | O_CLOEXEC_, 0660, 0, 0);
         if (pfd >= 0) {
             long pid = sys6(SYS_getpid, 0, 0, 0, 0, 0, 0);
             char pbuf[32];

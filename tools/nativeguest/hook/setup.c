@@ -800,7 +800,8 @@ static const char *rewrite_path_follow(const char *path, char *buffer, size_t bu
             // under proot, or copied from Proton's template prefix, as Wine's "z:" -> "/") is followed
             // by the kernel on Android's own tree: Wine found no drive for any path and gave games
             // \\?\unix\ names, which an NW.js game could not load its DLLs from.
-            if (is_android_host_path(path)) return host;
+            const char *sub = get_rootfs_subpath(path);
+            if (is_android_host_path(path) && !sub) return host;
             if (host_in_no_symlinks_bind(host)) return host;
             char target[PATH_MAX];
             long n = raw_readlinkat(AT_FDCWD, host, target, sizeof(target) - 1);
@@ -809,7 +810,7 @@ static const char *rewrite_path_follow(const char *path, char *buffer, size_t bu
             if (is_android_host_path(target) ||
                 (g_ddnatv_root_len && strncmp(target, g_ddnatv_root, g_ddnatv_root_len) == 0)) return host;
             char guest_path[PATH_MAX];
-            ddnatv_copy_cstr(guest_path, sizeof(guest_path), path);
+            ddnatv_copy_cstr(guest_path, sizeof(guest_path), sub ? (sub[0] ? sub : "/") : path);
             return follow_guest_link_host(guest_path, buffer, bufsize);
 #else
             return host;

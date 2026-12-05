@@ -741,7 +741,18 @@ char *getcwd(char *buf, size_t size) {
     char *res = orig_getcwd ? orig_getcwd(buf, size) : NULL;
     if (res) {
         size_t len = strlen(res);
-        guest_path_of_mount_source(res, len, buf ? size : len + 1, NULL);
+        size_t cap = (buf || size > len + 1) ? size : len + 1;
+        if (!buf) {
+            size_t needed = guest_path_of_mount_source_needed(res, len);
+            if (needed > cap) {
+                char *grown = realloc(res, needed);
+                if (grown) {
+                    res = grown;
+                    cap = needed;
+                }
+            }
+        }
+        guest_path_of_mount_source(res, len, cap, NULL);
     }
     return res;
 }
@@ -790,7 +801,21 @@ char *realpath(const char *path, char *resolved_path) {
             }
         }
     }
-    if (res) guest_path_of_mount_source(res, strlen(res), resolved_path ? PATH_MAX : strlen(res) + 1, NULL);
+    if (res) {
+        size_t len = strlen(res);
+        size_t cap = resolved_path ? PATH_MAX : len + 1;
+        if (!resolved_path) {
+            size_t needed = guest_path_of_mount_source_needed(res, len);
+            if (needed > cap) {
+                char *grown = realloc(res, needed);
+                if (grown) {
+                    res = grown;
+                    cap = needed;
+                }
+            }
+        }
+        guest_path_of_mount_source(res, len, cap, NULL);
+    }
     return res;
 }
 
