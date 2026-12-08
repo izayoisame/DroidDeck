@@ -1,0 +1,6 @@
+a0c45241cb614cfa6855891037862f2b554d48ea8188744b135a7eec854807fb  DroidDeck-0.8.0-on-demand-steam.apk
+f5a532cdc34786c4af13fc492967c4aa03b78e728ab3018ee649f44f9370e397  DroidDeck-0.8.0-on-demand-steam.apk.part00
+5db1f78b67785af2d1d17b075302366b130d272541dfeb02bd90292cb23ac073  DroidDeck-0.8.0-on-demand-steam.apk.part01
+37c4c2f9775e91db3b2ff2f0ab1507e1c505dacbc64062f486b0c3d4074e1378  DroidDeck-0.8.0-on-demand-steam.apk.part02
+2b1ae164e3bb42c741b1553ae4df3bb518e6c11b98e19fc389ddb090ea5daa94  DroidDeck-0.8.0-on-demand-steam.apk.part03
+31c18bbe6e52360a9caf6ea768eaca6699ce563dc00647d0c29c4c4dae3b2c5b  DroidDeck-0.8.0-on-demand-steam.apk.part04
