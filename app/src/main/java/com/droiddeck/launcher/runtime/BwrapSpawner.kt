@@ -579,10 +579,19 @@ object BwrapSpawner {
         val verbose = plan.env["DROIDDECK_PROOT_VERBOSE"]?.toIntOrNull()
         val nativeSession = NativeGuest.forSession(context)
         val native = if (nativeSession) nativeLaunch(context, plan) else null
+        val rootSession = com.droiddeck.launcher.session.RootStorage.activeSession
+        val resolvedCwd = if (native != null) hostPath(plan.binds, plan.root.path, plan.cwd) else plan.root.path
         val builder = if (native != null) {
-            ProcessBuilder(native.first).redirectErrorStream(true)
-                .directory(File(hostPath(plan.binds, plan.root.path, plan.cwd)).takeIf { it.isDirectory } ?: plan.root)
-                .also { b -> b.environment().apply { clear(); putAll(native.second) } }
+            if (rootSession != null) {
+                val wrapped = com.droiddeck.launcher.session.RootStorage.prepareWrappedCommand(
+                    context, rootSession, native.first, native.second, resolvedCwd,
+                )
+                ProcessBuilder(wrapped).redirectErrorStream(true).directory(plan.root)
+            } else {
+                ProcessBuilder(native.first).redirectErrorStream(true)
+                    .directory(File(resolvedCwd).takeIf { it.isDirectory } ?: plan.root)
+                    .also { b -> b.environment().apply { clear(); putAll(native.second) } }
+            }
         } else {
             val reason = if (nativeSession) "sandbox native launch unavailable" else "parent guest uses PRoot"
             Log.i(TAG, "Flatpak: using PRoot ($reason)")
@@ -596,13 +605,23 @@ object BwrapSpawner {
                 plan.env.forEach { (k, v) -> cmd.add("$k=$v") }
             }
             cmd.addAll(plan.argv)
-            ProcessBuilder(cmd).redirectErrorStream(true).directory(plan.root).also { b ->
-                b.environment().apply {
-                    clear()
-                    putAll(prootEnvironment(plan, envTool))
-                    put("PROOT_LOADER", LinuxRuntime.prootLoader(context).path)
-                    put("PROOT_TMP_DIR", LinuxRuntime.prootTempDir(context).path)
-                    LinuxRuntime.prootLibraryPath(context).takeIf { it.isNotEmpty() }?.let { put("LD_LIBRARY_PATH", it) }
+            val prootEnvMap = LinkedHashMap<String, String>().apply {
+                putAll(prootEnvironment(plan, envTool))
+                put("PROOT_LOADER", LinuxRuntime.prootLoader(context).path)
+                put("PROOT_TMP_DIR", LinuxRuntime.prootTempDir(context).path)
+                LinuxRuntime.prootLibraryPath(context).takeIf { it.isNotEmpty() }?.let { put("LD_LIBRARY_PATH", it) }
+            }
+            if (rootSession != null) {
+                val wrapped = com.droiddeck.launcher.session.RootStorage.prepareWrappedCommand(
+                    context, rootSession, cmd, prootEnvMap, plan.root.path,
+                )
+                ProcessBuilder(wrapped).redirectErrorStream(true).directory(plan.root)
+            } else {
+                ProcessBuilder(cmd).redirectErrorStream(true).directory(plan.root).also { b ->
+                    b.environment().apply {
+                        clear()
+                        putAll(prootEnvMap)
+                    }
                 }
             }
         }

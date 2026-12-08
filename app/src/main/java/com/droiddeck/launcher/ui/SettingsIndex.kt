@@ -85,6 +85,8 @@ internal object SettingsIndex {
         s(SettingsSection.PERFORMANCE, R.string.perf_esync, "esync", "sync", "wine"),
         s(SettingsSection.PERFORMANCE, R.string.perf_fsync, "fsync", "sync", "wine"),
         s(SettingsSection.PERFORMANCE, R.string.perf_fastsync, "ntsync", "sync", "wine"),
+        s(SettingsSection.PERFORMANCE, R.string.perf_root_direct_storage, "root", "su", "fuse", "data/media", "storage"),
+        s(SettingsSection.PERFORMANCE, R.string.perf_shared_prefix, "prefix", "compatdata", "wine", "proton", "shared"),
         s(SettingsSection.PERFORMANCE, R.string.perf_cursor_composite, "mouse", "cursor"),
         s(SettingsSection.PERFORMANCE, R.string.perf_hostname, "name"),
         s(SettingsSection.PERFORMANCE, R.string.perf_desktop_as_user, "root", "user", "sudo", "fakeroot"),

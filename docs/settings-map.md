@@ -27,6 +27,8 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | droiddeck-esync | Settings › Performance (`droiddeck://settings/performance`) | esync, sync, wine |
 | droiddeck-fsync first | Settings › Performance (`droiddeck://settings/performance`) | fsync, sync, wine |
 | droiddeck-ntsync | Settings › Performance (`droiddeck://settings/performance`) | ntsync, sync, wine |
+| Root direct storage (/data/media/0) | Settings › Performance (`droiddeck://settings/performance`) | root, su, fuse, data/media, storage |
+| Share one Wine prefix across games | Settings › Performance (`droiddeck://settings/performance`) | prefix, compatdata, wine, proton, shared |
 | Draw the cursor inside gamescope | Settings › Performance (`droiddeck://settings/performance`) | mouse, cursor |
 | Host name | Settings › Performance (`droiddeck://settings/performance`) | name |
 | Desktop runs as a user | Settings › Performance (`droiddeck://settings/performance`) | root, user, sudo, fakeroot |

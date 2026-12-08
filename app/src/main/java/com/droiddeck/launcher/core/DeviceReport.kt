@@ -297,6 +297,8 @@ object DeviceReport {
             false -> "PRoot"
             null -> if (com.droiddeck.launcher.runtime.NativeGuest.enabled(context)) "native available" else "native unavailable"
         })
+        k("root direct storage (/data/media)", SessionPrefs.rootDirectStorage(context))
+        k("shared prefix (compatdata/${com.droiddeck.launcher.core.GameEnvironment.SHARED_PREFIX_ID})", SessionPrefs.sharedPrefix(context))
         k("proot binary", LinuxRuntime.prootSource(context) + " " + LinuxRuntime.prootBinary(context).path)
         k("proot fast path (eligible)", com.droiddeck.launcher.runtime.ProotFastPath.enabled(context))
         k("Guest host name", SessionPrefs.guestHostname(context))

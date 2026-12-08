@@ -50,6 +50,9 @@ fun PerformancePage(
     gpuClockPin: Boolean,
     nativeDesktopAvailable: Boolean,
     desktopAsUser: Boolean,
+    rootDirectStorage: Boolean,
+    rootDirectStorageChecking: Boolean,
+    sharedPrefix: Boolean,
     cursorComposite: Boolean,
     guestHostname: String,
     phantomWarning: String?,
@@ -66,6 +69,8 @@ fun PerformancePage(
     onGamescopeRealtime: (Boolean) -> Unit,
     onGpuClockPin: (Boolean) -> Unit,
     onDesktopAsUser: (Boolean) -> Unit,
+    onRootDirectStorage: (Boolean) -> Unit,
+    onSharedPrefix: (Boolean) -> Unit,
     onCursorComposite: (Boolean) -> Unit,
     onGuestHostname: (String) -> Unit,
     onClientCore: (Int, Boolean) -> Unit,
@@ -83,7 +88,7 @@ fun PerformancePage(
     val compatibilityLabels = listOf(
         R.string.perf_glthread, R.string.perf_zink, R.string.perf_noglerror, R.string.perf_gsrealtime,
         R.string.perf_sysmem, R.string.perf_xalia, R.string.perf_esync, R.string.perf_fsync,
-        R.string.perf_fastsync,
+        R.string.perf_fastsync, R.string.perf_root_direct_storage, R.string.perf_shared_prefix,
         R.string.perf_cursor_composite, R.string.perf_hostname, R.string.perf_desktop_as_user,
     ).map { stringResource(it) }
     LaunchedEffect(jump) {
@@ -173,6 +178,18 @@ fun PerformancePage(
                     host, "fastsync", stringResource(R.string.perf_fastsync),
                     stringResource(R.string.perf_fastsync_hint),
                     fastSync, onChange = onFastSync,
+                )
+                ToggleRow(
+                    host, "rootdirectstorage", stringResource(R.string.perf_root_direct_storage),
+                    if (rootDirectStorageChecking) stringResource(R.string.perf_root_direct_storage_checking)
+                    else stringResource(R.string.perf_root_direct_storage_hint),
+                    rootDirectStorage, enabled = !rootDirectStorageChecking,
+                    onChange = onRootDirectStorage,
+                )
+                ToggleRow(
+                    host, "sharedprefix", stringResource(R.string.perf_shared_prefix),
+                    stringResource(R.string.perf_shared_prefix_hint),
+                    sharedPrefix, onChange = onSharedPrefix,
                 )
                 ToggleRow(
                     host, "cursorcomposite", stringResource(R.string.perf_cursor_composite),

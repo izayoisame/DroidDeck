@@ -165,7 +165,12 @@ object AgentGuest {
         if (!SessionState.running) return null
         val hello = readJson(File(dir(context), "hello.json")) ?: return null
         val pid = hello.optInt("pid", -1)
-        return hello.takeIf { pid > 1 && File("/proc/$pid").exists() }
+        if (pid <= 1) return null
+        if (File("/proc/$pid").exists()) return hello
+        // Under root direct storage (su / KernelSU / Magisk), SELinux blocks the untrusted app from
+        // stat'ing /proc/<pid> of processes in the su domain. reset() clears the agent directory at
+        // session start, so a present hello.json belongs to this running session's guest agent.
+        return hello.takeIf { com.droiddeck.launcher.session.RootStorage.activeSession != null }
     }
 
     fun focus(context: Context): JSONObject? =

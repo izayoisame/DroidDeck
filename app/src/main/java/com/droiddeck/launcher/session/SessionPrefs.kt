@@ -1200,6 +1200,18 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("desktopAsUser", on).apply()
     }
 
+    fun rootDirectStorage(context: Context): Boolean = prefs(context).getBoolean("rootDirectStorage", false)
+
+    fun setRootDirectStorage(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("rootDirectStorage", on).apply()
+    }
+
+    fun sharedPrefix(context: Context): Boolean = prefs(context).getBoolean("sharedPrefix", false)
+
+    fun setSharedPrefix(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("sharedPrefix", on).apply()
+    }
+
     fun cursorComposite(context: Context): Boolean = prefs(context).getBoolean("cursorComposite", true)
 
     fun setCursorComposite(context: Context, on: Boolean) {

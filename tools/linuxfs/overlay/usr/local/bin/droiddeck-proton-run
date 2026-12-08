@@ -20,6 +20,8 @@ VERB = "waitforexitandrun"
 VERBS = (VERB, "run")
 SHORTCUT_BIT = 0x80000000
 STEAM_APP_LIMIT = 2 ** 31
+SHARED_PREFIX_ID = "4294967290"
+PROTECTED_PREFIX_IDS = frozenset({"0", "250820", "2596113170", "2929927072", SHARED_PREFIX_ID})
 
 _compat = None
 
@@ -125,13 +127,57 @@ def missing_proton(root):
     return "no Proton is installed yet; open Steam and keep it open until it has downloaded %s" % c["SOURCES"][0]
 
 
-def state_default():
+def read_json(path):
     try:
-        with open(STATE, encoding="utf-8") as f:
-            value = json.load(f).get("default")
-        return value if isinstance(value, str) else None
-    except (OSError, ValueError, AttributeError):
+        with open(path, encoding="utf-8") as f:
+            value = json.load(f)
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def state_default():
+    value = read_json(STATE).get("default")
+    return value if isinstance(value, str) else None
+
+
+def match_choice(choice, available):
+    if not isinstance(choice, dict):
         return None
+    directory = choice.get("dir")
+    valve = choice.get("valve")
+    if not isinstance(directory, str) or not directory or not isinstance(valve, bool):
+        return None
+    c = compat()
+    if valve:
+        for tool_name, sources in c["OWN_TOOLS"]:
+            if directory in sources and tool_name in available:
+                return tool_name
+        return None
+    for name, (folder, _) in available.items():
+        if os.path.basename(folder) == directory:
+            return name
+    return None
+
+
+def requested_game_choice(appid):
+    data = read_json(os.path.join(os.path.dirname(STATE), "games.json"))
+    if data.get("version") != 1 or not isinstance(data.get("games"), dict):
+        return False, None
+    key = str(appid)
+    if key not in data["games"]:
+        return False, None
+    return True, data["games"][key]
+
+
+def requested_default_choice():
+    req = read_json(os.path.join(os.path.dirname(STATE), "request.json"))
+    seq = req.get("seq")
+    applied = read_json(STATE).get("applied")
+    applied = applied if isinstance(applied, int) else 0
+    if isinstance(seq, int) and seq > applied:
+        return req
+    return None
 
 
 def newest_own(available):
@@ -143,12 +189,33 @@ def newest_own(available):
 def choose_tool(appid, current, available):
     c = compat()
     newest = newest_own(available)
-    for key, why in ((appid, "Steam's choice for this title"), ("0", "Steam's default")):
-        name = current.get(key)
+    has_game_req, game_req = requested_game_choice(appid)
+    if has_game_req and game_req is not None:
+        matched = match_choice(game_req, available)
+        if matched:
+            return matched, "app's choice for this title"
+        req_dir = game_req.get("dir") if isinstance(game_req, dict) else None
+        if newest and isinstance(req_dir, str) and req_dir.startswith(c["OWN_PROTON"]):
+            return newest, "app's choice for this title, replacing the removed %s" % req_dir
+    if not (has_game_req and game_req is None):
+        name = current.get(appid)
         if name in available:
-            return name, why
+            return name, "Steam's choice for this title"
         if newest and isinstance(name, str) and name.startswith(c["OWN_PROTON"]):
-            return newest, "%s, replacing the removed %s" % (why, name)
+            return newest, "Steam's choice for this title, replacing the removed %s" % name
+    default_req = requested_default_choice()
+    if default_req is not None:
+        matched = match_choice(default_req, available)
+        if matched:
+            return matched, "app's default"
+        req_dir = default_req.get("dir") if isinstance(default_req, dict) else None
+        if newest and isinstance(req_dir, str) and req_dir.startswith(c["OWN_PROTON"]):
+            return newest, "app's default, replacing the removed %s" % req_dir
+    name = current.get("0")
+    if name in available:
+        return name, "Steam's default"
+    if newest and isinstance(name, str) and name.startswith(c["OWN_PROTON"]):
+        return newest, "Steam's default, replacing the removed %s" % name
     default = state_default()
     if newest and isinstance(default, str) and default.startswith(c["OWN_PROTON"]) and default not in available:
         return newest, "the default, replacing the removed %s" % default
@@ -475,6 +542,45 @@ def arguments(program, args, desktop=None, compatdata=None):
     return [program] + args
 
 
+def _shared_prefix_flag(value):
+    if not isinstance(value, str):
+        return None
+    low = value.strip().lower()
+    if low in ("1", "on", "true", "yes"):
+        return True
+    if low in ("0", "off", "false", "no"):
+        return False
+    return None
+
+
+def shared_prefix_enabled(appid, config_path=None):
+    scope = str(appid)
+    if not scope or scope in PROTECTED_PREFIX_IDS:
+        return False
+    path = config_path or os.path.join(os.environ.get("HOME") or HOME, ".config", "droiddeck", "game-environment.json")
+    data = read_json(path)
+    games = data.get("games")
+    if isinstance(games, dict):
+        game = games.get(scope)
+        if isinstance(game, dict) and "DROIDDECK_SHARED_PREFIX" in game:
+            override = _shared_prefix_flag(game.get("DROIDDECK_SHARED_PREFIX"))
+            if override is not None:
+                return override
+    shared = data.get("shared")
+    if isinstance(shared, dict):
+        return _shared_prefix_flag(shared.get("DROIDDECK_SHARED_PREFIX")) is True
+    return False
+
+
+def apply_shared_prefix(target, root, explicit_compatdata=False, config_path=None):
+    if explicit_compatdata or target.kind not in ("steam", "shortcut", "own"):
+        return target
+    if not shared_prefix_enabled(target.appid, config_path):
+        return target
+    shared_dir = os.path.join(root, "steamapps", "compatdata", SHARED_PREFIX_ID)
+    return Target(target.appid, shared_dir, target.install, target.library, target.kind, target.start)
+
+
 def main(argv):
     window = False
     prefix = None
@@ -542,6 +648,7 @@ def main(argv):
             target = fixed(program, root, prefix, compatdata)
         else:
             target = locate(program, root)
+    target = apply_shared_prefix(target, root, explicit_compatdata=bool(compatdata))
     available = startable(root, tools(root))
     name, why = choose_tool(target.appid, mapping(root), available)
     if name is None:
@@ -550,6 +657,8 @@ def main(argv):
     folder, command = available[name]
     os.makedirs(target.compatdata, exist_ok=True)
     env = environment(os.environ, target, folder, root, window, game_id)
+    if app is not None:
+        env.setdefault("PROTON_SPOOF_STEAMINPUT_VIDPID", "1")
     env.update(extra)
     if app is None and verb == VERB:
         env["DROIDDECK_DESKTOP_PROGRAM"] = program

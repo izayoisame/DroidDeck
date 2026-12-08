@@ -44,10 +44,10 @@ object Onboarding {
         firstRun.value = !done
     }
 
-    /** Everything first run installs is in place, with the same Proton rule as [recheck]. */
+    /** Everything first run installs is in place (Linux runtime and Proton; Steam is downloaded on demand). */
     private fun installedAndReady(context: Context): Boolean {
         val own = ProtonExtras.tools.first { it.id == ProtonExtras.OWN }
-        return LinuxRuntime.isInstalled(context) && !SteamClientPrefetch.pending(context) &&
+        return LinuxRuntime.isInstalled(context) &&
             (ProtonExtras.declined(context) || ProtonExtras.installedAll(context, own).isNotEmpty())
     }
 
@@ -114,16 +114,17 @@ object Onboarding {
         keepAlive()
     }
 
-    fun rows(active: Map<Step, Progress>, failed: Map<Step, String>, facts: Facts): List<Row> = Step.entries.map { step ->
-        val ready = when (step) { Step.RUNTIME -> facts.runtime; Step.PROTON -> facts.proton; Step.STEAM -> facts.steam }
-        val progress = active[step]
-        when {
-            progress != null -> Row(step, State.ACTIVE, progress.label, progress.percent)
-            failed[step] != null -> Row(step, State.FAILED, failed[step], -1)
-            ready -> Row(step, State.DONE, null, 100)
-            else -> Row(step, State.WAITING, null, -1)
+    fun rows(active: Map<Step, Progress>, failed: Map<Step, String>, facts: Facts): List<Row> =
+        Step.entries.filter { it != Step.STEAM || active[Step.STEAM] != null || failed[Step.STEAM] != null }.map { step ->
+            val ready = when (step) { Step.RUNTIME -> facts.runtime; Step.PROTON -> facts.proton; Step.STEAM -> facts.steam }
+            val progress = active[step]
+            when {
+                progress != null -> Row(step, State.ACTIVE, progress.label, progress.percent)
+                failed[step] != null -> Row(step, State.FAILED, failed[step], -1)
+                ready -> Row(step, State.DONE, null, 100)
+                else -> Row(step, State.WAITING, null, -1)
+            }
         }
-    }
 
     fun pending(rows: List<Row>): Boolean = rows.any { it.state != State.DONE }
 
@@ -135,7 +136,8 @@ object Onboarding {
     @Synchronized internal fun resetProgress() { highWater = 0 }
 
     /**
-     * The aggregate fraction of the whole first-run work, weighting each step by what it downloads: about 290 MB, 630 MB and 1,050 MB.
+     * The aggregate fraction of the first-run work, weighting each step by what it downloads: about 290 MB for runtime
+     * and 630 MB for Proton (plus 1,050 MB when Steam is explicitly active).
      * Steps download first and install later, restarting their own percent, so the figure only moves forward until everything is done.
      */
     @Synchronized fun overall(rows: List<Row>): Int {
@@ -149,8 +151,9 @@ object Onboarding {
     }
 
     internal fun measure(rows: List<Row>): Int {
-        val weights = mapOf(Step.RUNTIME to 20, Step.PROTON to 30, Step.STEAM to 50)
-        val total = weights.values.sum()
+        val weights = mapOf(Step.RUNTIME to 30, Step.PROTON to 70, Step.STEAM to 100)
+        val total = rows.sumOf { weights.getValue(it.step) }
+        if (total == 0) return 100
         val got = rows.sumOf { row ->
             val w = weights.getValue(row.step)
             when (row.state) {

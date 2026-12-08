@@ -28,7 +28,7 @@ object GameEnvironment {
     fun validValue(value: String) = '\u0000' !in value && value.length <= 8192
     fun validScope(scope: String) = scope.isEmpty() || (Regex("[1-9][0-9]*").matches(scope) && scope.toLongOrNull()?.let { it in 1..4294967295L } == true)
 
-    fun defaults(preset: String, forceSsbs: Boolean = false): Map<String, String?> = linkedMapOf<String, String?>(
+    fun defaults(preset: String, forceSsbs: Boolean = false, sharedPrefix: Boolean = false): Map<String, String?> = linkedMapOf<String, String?>(
         "MESA_SHADER_CACHE_DISABLE" to "false",
         "DROIDDECK_ANTICHEAT_OFFLINE" to "1",
         "DOTNET_GCRegionRange" to "800000000",
@@ -36,11 +36,40 @@ object GameEnvironment {
     ).apply {
         FexPreset.env(preset).forEach { put(it.substringBefore('='), it.substringAfter('=')) }
         if (forceSsbs) put(FORCE_SSBS, "1")
+        if (sharedPrefix) put(SHARED_PREFIX, "1")
     }
 
     const val FORCE_SSBS = "DROIDDECK_FORCE_SSBS"
 
     const val NO_STEAM = "DROIDDECK_NO_STEAM"
+
+    const val SHARED_PREFIX = "DROIDDECK_SHARED_PREFIX"
+
+    /** Dedicated compatdata folder ID shared by games when the user opts into shared prefixes. */
+    const val SHARED_PREFIX_ID = "4294967290"
+
+    val PROTECTED_PREFIX_IDS = setOf("0", "250820", "2596113170", "2929927072", SHARED_PREFIX_ID)
+
+    fun gameSharedPrefix(config: Config, scope: String): Boolean? =
+        if (scope.isEmpty()) null else when (config.games[scope]?.get(SHARED_PREFIX)?.lowercase()) {
+            "1", "on", "true", "yes" -> true
+            "0", "off", "false", "no" -> false
+            else -> null
+        }
+
+    fun withGameSharedPrefix(config: Config, scope: String, on: Boolean?): Config {
+        require(scope.isNotEmpty() && validScope(scope))
+        return withScopeValue(config, scope, SHARED_PREFIX, when (on) {
+            true -> "1"
+            false -> "0"
+            null -> null
+        })
+    }
+
+    fun effectiveSharedPrefix(config: Config, scope: String, globalEnabled: Boolean): Boolean {
+        if (scope.isEmpty() || scope in PROTECTED_PREFIX_IDS) return false
+        return gameSharedPrefix(config, scope) ?: globalEnabled
+    }
 
     fun gameNoSteam(config: Config, scope: String): Boolean =
         scope.isNotEmpty() && config.games[scope]?.get(NO_STEAM)?.lowercase() in setOf("1", "on", "true", "yes")
@@ -71,8 +100,8 @@ object GameEnvironment {
         return withScopeValue(config, scope, GAME_RESOLUTION, choice?.let(GameResolution::format))
     }
 
-    fun effective(config: Config, preset: String, scope: String, forceSsbs: Boolean = false): Map<String, String?> =
-        defaults(preset, forceSsbs) + config.shared + if (scope.isEmpty()) emptyMap() else knownGames[scope].orEmpty() + config.games[scope].orEmpty()
+    fun effective(config: Config, preset: String, scope: String, forceSsbs: Boolean = false, sharedPrefix: Boolean = false): Map<String, String?> =
+        defaults(preset, forceSsbs, sharedPrefix) + config.shared + if (scope.isEmpty()) emptyMap() else knownGames[scope].orEmpty() + config.games[scope].orEmpty()
 
     /**
      * What some Steam games need here whatever the shared settings say; the game's own settings still win.

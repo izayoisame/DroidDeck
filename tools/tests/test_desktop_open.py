@@ -933,6 +933,47 @@ class ProtonRunTest(Temp):
         self.assertEqual(split("A=1 B=\"x y\" gamemoderun %command% -dx12"), ({"A": "1", "B": "x y"}, ["-dx12"]))
         self.assertEqual(split("\"unterminated -x"), ({}, ["\"unterminated", "-x"]))
 
+    def test_without_steam_app_proton_choices_and_gamepad_spoof(self):
+        for folder_name, tool_name in (("DroidDeck-Proton 11-12.3", "DroidDeck-Proton-11-12.3"),
+                                       ("GE-Proton11-7", "GE-Proton11-7")):
+            folder = "compatibilitytools.d/%s" % folder_name
+            self.write("Steam/%s/compatibilitytool.vdf" % folder, TOOL_VDF % (tool_name, folder_name, "windows"))
+            self.write("Steam/%s/toolmanifest.vdf" % folder, '"manifest"\n{\n  "commandline" "/proton %verb%"\n}\n')
+            self.write("Steam/%s/proton" % folder, b"#!/bin/sh\n", 0o755)
+        available = RUN["tools"](str(self.root))
+        (self.tmp / "state.json").write_text('{"default": "DroidDeck-Proton-11-12.3", "applied": 1}')
+        (self.tmp / "request.json").write_text('{"seq": 2, "valve": false, "dir": "GE-Proton11-7"}')
+        self.assertEqual(RUN["choose_tool"]("2733369024", {}, available), ("GE-Proton11-7", "app's default"))
+        (self.tmp / "games.json").write_text(
+            '{"version": 1, "games": {"2733369024": {"valve": false, "dir": "DroidDeck-Proton 11-12.3"}}}')
+        self.assertEqual(RUN["choose_tool"]("2733369024", {}, available),
+                         ("DroidDeck-Proton-11-12.3", "app's choice for this title"))
+        bat = self.write("Games/GOG/Game/game.exe", b"MZ")
+        code, calls, _ = self.run_main(["--app", "2733369024", "--", str(bat)])
+        self.assertIsNone(code)
+        self.assertEqual(calls[0][2]["PROTON_SPOOF_STEAMINPUT_VIDPID"], "1")
+
+    def test_shared_prefix_redirects_compatdata_while_keeping_per_game_identity(self):
+        cfg = self.write("home/.config/droiddeck/game-environment.json",
+                         '{"version": 1, "shared": {"DROIDDECK_SHARED_PREFIX": "1"}, "games": {"2733369025": {"DROIDDECK_SHARED_PREFIX": "0"}}}')
+        bat = self.write("Games/Local/Game/game.exe", b"MZ")
+        with mock.patch.dict(os.environ, {"HOME": str(self.tmp / "home")}):
+            code, calls, _ = self.run_main(["--app", "2733369024", "--", str(bat)])
+            self.assertIsNone(code)
+            env = calls[0][2]
+            self.assertEqual(env["STEAM_COMPAT_DATA_PATH"], str(self.root / "steamapps" / "compatdata" / "4294967290"))
+            self.assertEqual(env["SteamGameId"], str((2733369024 << 32) | 0x02000000))
+
+            code, calls, _ = self.run_main(["--app", "2733369025", "--", str(bat)])
+            self.assertIsNone(code)
+            self.assertEqual(calls[0][2]["STEAM_COMPAT_DATA_PATH"], str(self.root / "steamapps" / "compatdata" / "2733369025"))
+
+            # Explicit --prefix stays untouched even when global shared prefix is on.
+            code, calls, _ = self.run_main(["--prefix", "777", "--", str(bat)])
+            self.assertIsNone(code)
+            self.assertEqual(calls[0][2]["STEAM_COMPAT_DATA_PATH"], str(self.root / "steamapps" / "compatdata" / "777"))
+        self.assertTrue(cfg.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

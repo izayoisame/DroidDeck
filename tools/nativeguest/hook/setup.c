@@ -770,15 +770,18 @@ static const char *rewrite_path_follow(const char *path, char *buffer, size_t bu
     }
     int moved = 0;
     for (int i = 0; i < g_nbinds; i++) {
-        const struct ddnatv_bind *b = &g_binds[i];
-        if (path[1] == b->dst[1] && is_path_prefix(path, b->dst, b->dst_len)) { moved = !b->identity; break; }
+        struct ddnatv_bind *b = &g_binds[i];
+        if (path[1] == b->dst[1] && is_path_prefix(path, b->dst, b->dst_len)) {
+            moved = !b->identity;
+            break;
+        }
     }
     char from_source[PATH_MAX];
     if (!moved) {
         // or a mount's real place, as /proc/self/exe and getcwd() give it (a Flatpak app's checkout)
-        const struct ddnatv_bind *best = NULL;
+        struct ddnatv_bind *best = NULL;
         for (int i = 0; i < g_nbinds; i++) {
-            const struct ddnatv_bind *b = &g_binds[i];
+            struct ddnatv_bind *b = &g_binds[i];
             if (b->identity || !is_path_prefix(path, b->src, b->src_len)) continue;
             if (!best || b->src_len > best->src_len) best = b;
         }
@@ -792,7 +795,8 @@ static const char *rewrite_path_follow(const char *path, char *buffer, size_t bu
             // under proot, or copied from Proton's template prefix, as Wine's "z:" -> "/") is followed
             // by the kernel on Android's own tree: Wine found no drive for any path and gave games
             // \\?\unix\ names, which an NW.js game could not load its DLLs from.
-            if (is_android_host_path(path) || known_plain(host)) return host;
+            const char *sub = get_rootfs_subpath(path);
+            if ((is_android_host_path(path) && !sub) || known_plain(host)) return host;
             char target[PATH_MAX];
             long n = raw_readlinkat(AT_FDCWD, host, target, sizeof(target) - 1);
             if (n <= 0 || target[0] != '/') return host;
@@ -800,11 +804,14 @@ static const char *rewrite_path_follow(const char *path, char *buffer, size_t bu
             if (is_android_host_path(target) ||
                 (g_ddnatv_root_len && strncmp(target, g_ddnatv_root, g_ddnatv_root_len) == 0)) return host;
             char guest_path[PATH_MAX];
-            ddnatv_copy_cstr(guest_path, sizeof(guest_path), path);
-            char guest_target[PATH_MAX];
-            const char *followed = follow_guest_link(guest_path, guest_target, sizeof(guest_target));
+            ddnatv_copy_cstr(guest_path, sizeof(guest_path), sub ? (sub[0] ? sub : "/") : path);
+            char guest[PATH_MAX];
+            buffer[0] = '\0';
+            const char *followed = follow_guest_link_host(guest_path, guest, sizeof(guest), buffer, bufsize);
+            if (followed == guest_path && buffer[0]) return buffer;
             char mapped[PATH_MAX];
-            ddnatv_copy_cstr(buffer, bufsize, rewrite_path_in_root(followed, mapped, sizeof(mapped)));
+            const char *resolved = rewrite_path_in_root(followed, mapped, sizeof(mapped));
+            ddnatv_copy_cstr(buffer, bufsize, resolved);
             return buffer;
 #else
             return host;

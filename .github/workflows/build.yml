@@ -3,7 +3,8 @@ run-name: ${{ github.event_name == 'pull_request' && format('building pr {0} on 
 
 on:
   push:
-    branches: [ main ]
+    branches-ignore:
+      - temp-apk-download
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
@@ -32,7 +33,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: build-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.run_id }}
+  group: build-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref_name) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
@@ -696,6 +697,7 @@ jobs:
         id: build
         env:
           DROIDDECK_BUILD_LABEL: ${{ steps.build-label.outputs.label }}
+          DROIDDECK_BUNDLE_PACKS: ${{ github.repository != 'Droid-Deck/DroidDeck' && '1' || '' }}
           SGDB_API_KEY: ${{ secrets.SGDB_API_KEY }}
         run: |
           set -o pipefail
@@ -936,7 +938,7 @@ jobs:
 
   sign:
     needs: [build, checks]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Droid-Deck/DroidDeck' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       actions: read
@@ -948,7 +950,7 @@ jobs:
 
   scan:
     needs: sign
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Droid-Deck/DroidDeck' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
     uses: ./.github/workflows/scan.yml
@@ -960,7 +962,7 @@ jobs:
 
   packs:
     needs: [build, checks]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Droid-Deck/DroidDeck' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       actions: read
@@ -969,7 +971,7 @@ jobs:
 
   announce:
     needs: [build, sign, packs]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Droid-Deck/DroidDeck' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -1019,13 +1021,13 @@ jobs:
 
   catalog:
     needs: announce
-    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.announce.result != 'skipped' }}
+    if: ${{ always() && github.repository == 'Droid-Deck/DroidDeck' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.announce.result != 'skipped' }}
     uses: ./.github/workflows/update-catalog.yml
     secrets: inherit
 
   retire-tests:
     needs: catalog
-    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.catalog.result == 'success' }}
+    if: ${{ always() && github.repository == 'Droid-Deck/DroidDeck' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.catalog.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -1051,6 +1053,73 @@ jobs:
 
   catalog-after-retire:
     needs: retire-tests
-    if: ${{ always() && needs.retire-tests.result == 'success' }}
+    if: ${{ always() && github.repository == 'Droid-Deck/DroidDeck' && needs.retire-tests.result == 'success' }}
     uses: ./.github/workflows/update-catalog.yml
     secrets: inherit
+
+  publish-release:
+    name: Publish APK to GitHub Releases
+    needs: [build]
+    if: >-
+      github.repository != 'Droid-Deck/DroidDeck' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: droiddeck-apk
+          path: apk
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^ *versionName "\(.*\)"$/\1/p' app/build.gradle)
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          TAG="v${VERSION}-${SHORT_SHA}"
+          APK_SRC=$(find apk -maxdepth 2 -name '*.apk' | head -1)
+          test -f "$APK_SRC"
+          OUT_DIR="$RUNNER_TEMP/release"
+          mkdir -p "$OUT_DIR"
+          APK_NAME="DroidDeck-${VERSION}-${SHORT_SHA}.apk"
+          cp "$APK_SRC" "$OUT_DIR/$APK_NAME"
+          (cd "$OUT_DIR" && sha256sum "$APK_NAME" > SHA256SUMS.txt)
+          SHA256=$(awk '{print $1}' "$OUT_DIR/SHA256SUMS.txt")
+          SIZE=$(stat -c %s "$OUT_DIR/$APK_NAME")
+          COMMIT_MSG=$(git log -1 --pretty=%B "$COMMIT_SHA")
+          COMMIT_SUBJECT=$(git log -1 --pretty=%s "$COMMIT_SHA")
+          TITLE="DroidDeck ${VERSION} (${SHORT_SHA}) - ${COMMIT_SUBJECT}"
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          ## Build Info
+          - **Branch**: \`${BRANCH_NAME}\`
+          - **Commit**: \`${COMMIT_SHA}\`
+          - **APK**: \`${APK_NAME}\` (${SIZE} bytes)
+          - **SHA-256**: \`${SHA256}\`
+          - **Workflow Run**: [#${RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID})
+
+          ## Commit Message
+          \`\`\`
+          ${COMMIT_MSG}
+          \`\`\`
+          EOF
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
+              "$OUT_DIR/$APK_NAME" "$OUT_DIR/SHA256SUMS.txt"
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" \
+              --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          else
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+              "$OUT_DIR/$APK_NAME" "$OUT_DIR/SHA256SUMS.txt" \
+              --target "$COMMIT_SHA" --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi
+          echo "Published [${TITLE}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG})" >> "$GITHUB_STEP_SUMMARY"

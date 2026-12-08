@@ -28,7 +28,47 @@ session_debug_dir = GAME_DEBUG["session_debug_dir"]
 
 
 # Prefixes several games share; the game itself is the Steam app being launched.
-SHARED_PREFIXES = {"2929927072"}
+SHARED_PREFIX_ID = "4294967290"
+SHARED_PREFIXES = {"2929927072", SHARED_PREFIX_ID}
+PROTECTED_PREFIX_IDS = {"0", "250820", "2596113170", "2929927072", SHARED_PREFIX_ID}
+
+
+def _shared_prefix_flag(value):
+    if not isinstance(value, str):
+        return None
+    low = value.strip().lower()
+    if low in ("1", "on", "true", "yes"):
+        return True
+    if low in ("0", "off", "false", "no"):
+        return False
+    return None
+
+
+def shared_prefix_enabled(config, app_id):
+    if not app_id or app_id in PROTECTED_PREFIX_IDS or not isinstance(config, dict):
+        return False
+    games = config.get("games")
+    if isinstance(games, dict):
+        game = games.get(app_id)
+        if isinstance(game, dict) and "DROIDDECK_SHARED_PREFIX" in game:
+            override = _shared_prefix_flag(game.get("DROIDDECK_SHARED_PREFIX"))
+            if override is not None:
+                return override
+    shared = config.get("shared")
+    if isinstance(shared, dict):
+        return _shared_prefix_flag(shared.get("DROIDDECK_SHARED_PREFIX")) is True
+    return False
+
+
+def resolve_shared_prefix(prefix_path, config, app_id, client_root=None):
+    if not prefix_path or not shared_prefix_enabled(config, app_id):
+        return prefix_path
+    folder_id = app_number(prefix_path.rsplit("/", 1)[-1])
+    if folder_id in PROTECTED_PREFIX_IDS:
+        return prefix_path
+    if client_root:
+        return os.path.join(client_root.rstrip("/"), "steamapps", "compatdata", SHARED_PREFIX_ID)
+    return os.path.join(os.path.dirname(prefix_path), SHARED_PREFIX_ID)
 
 
 def app_number(value):
@@ -156,21 +196,98 @@ def store_game_exe(exe):
     return candidate
 
 
+GAME_FILE_EXTS = (".dll", ".so", ".exe", ".pck", ".bat", ".msi")
+
+
+def _game_files_cache_path():
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "droiddeck", "game-files-v1.json")
+
+
+def _load_game_files_cache():
+    try:
+        with open(_game_files_cache_path(), encoding="utf-8") as source:
+            data = json.load(source)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_game_files_cache(cache):
+    try:
+        path = _game_files_cache_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp.%d" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as out:
+            json.dump(cache, out)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _game_files_cache_valid(real_folder, stamp, hit):
+    if not isinstance(hit, dict) or hit.get("mtime") != stamp or not isinstance(hit.get("names"), list):
+        return False
+    subdirs = hit.get("subdirs")
+    if not isinstance(subdirs, list):
+        return False
+    for item in subdirs:
+        if not isinstance(item, list) or len(item) != 2:
+            return False
+        sub_name, sub_mtime = item
+        try:
+            if os.stat(os.path.join(real_folder, sub_name)).st_mtime_ns != sub_mtime:
+                return False
+        except OSError:
+            return False
+    return True
+
+
 def game_files(exe):
     names = set()
     folder = os.path.dirname(exe)
+    real_folder = None
+    stamp = None
+    try:
+        real_folder = os.path.realpath(folder)
+        stamp = os.stat(real_folder).st_mtime_ns
+    except OSError:
+        pass
+    cache = None
+    if real_folder is not None and stamp is not None:
+        cache = _load_game_files_cache()
+        hit = cache.get(real_folder)
+        if _game_files_cache_valid(real_folder, stamp, hit):
+            return set(hit["names"])
+    subdirs = []
     try:
         with os.scandir(folder) as top:
             for entry in top:
-                names.add(entry.name.lower())
+                low = entry.name.lower()
+                if low.endswith(GAME_FILE_EXTS):
+                    names.add(low)
+                    continue
                 if entry.is_dir(follow_symlinks=False):
+                    names.add(low)
+                    try:
+                        subdirs.append([entry.name, entry.stat(follow_symlinks=False).st_mtime_ns])
+                    except OSError:
+                        pass
                     try:
                         with os.scandir(entry.path) as inner:
-                            names.update(e.name.lower() for e in inner)
+                            for e in inner:
+                                inner_low = e.name.lower()
+                                if inner_low.endswith(GAME_FILE_EXTS):
+                                    names.add(inner_low)
                     except OSError:
                         pass
     except OSError:
         pass
+    if cache is not None and real_folder is not None and stamp is not None:
+        if len(cache) > 128:
+            cache.clear()
+        cache[real_folder] = {"mtime": stamp, "subdirs": subdirs, "names": sorted(names)}
+        _save_game_files_cache(cache)
     return names
 
 
@@ -653,11 +770,24 @@ def win_components(compat, app_id, proton=None, env=None):
 
 def chromium_app(folder):
     root = os.path.realpath(folder)
-    for top, dirs, files in os.walk(root):
-        if CHROMIUM_FILES.intersection(files) or CHROMIUM_FILES.intersection(dirs):
-            return True
-        if os.path.relpath(top, root).count(os.sep) >= 2:
-            dirs[:] = []
+    # Match original os.walk() depth limit (relpath.count(os.sep) <= 2 -> depth 0..3)
+    # while checking entry names before is_dir() and skipping is_dir() at leaf depth 3.
+    queue = [(root, 0)]
+    while queue:
+        top, depth = queue.pop(0)
+        try:
+            with os.scandir(top) as entries:
+                for entry in entries:
+                    if entry.name in CHROMIUM_FILES:
+                        return True
+                    if depth < 3:
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                queue.append((entry.path, depth + 1))
+                        except OSError:
+                            pass
+        except OSError:
+            pass
     return False
 
 
@@ -1413,6 +1543,54 @@ def heal_shared_data_locked(root):
     return sorted(unlocked), sorted(cleared)
 
 
+PROTON_LINK_MARKERS = (
+    "/compatibilitytools.d/",
+    "/steamapps/common/proton",
+    "/files/lib/wine/",
+    "/files/lib64/wine/",
+    "/files/share/wine/",
+    "/files/share/default_pfx/",
+    "/files/bin/",
+    "/files/bin-arm64/",
+)
+
+
+def is_proton_link_target(target):
+    low = target.replace("\\", "/").lower()
+    return any(marker in low for marker in PROTON_LINK_MARKERS)
+
+
+def prune_dangling_proton_links(prefix, max_depth=8):
+    """Remove broken symlinks in pfx/drive_c left behind when an older Proton build was deleted.
+
+    Proton's pfx_copy() tests os.path.exists(dst) before calling os.symlink(), which returns False
+    for a dangling symlink and crashes with FileExistsError (errno 17) when upgrading a prefix.
+    """
+    drive_c = Path(prefix) / "pfx" / "drive_c"
+    if drive_c.is_symlink() or not drive_c.is_dir():
+        return 0
+    removed = 0
+    pending = [(str(drive_c), 0)]
+    while pending:
+        current, depth = pending.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_symlink():
+                            target = os.readlink(entry.path)
+                            if is_proton_link_target(target) and not os.path.exists(entry.path):
+                                os.unlink(entry.path)
+                                removed += 1
+                        elif depth < max_depth and entry.is_dir(follow_symlinks=False):
+                            pending.append((entry.path, depth + 1))
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return removed
+
+
 def is_wine_dll_link(path):
     try:
         return os.path.islink(path) and os.path.dirname(os.readlink(path)).endswith(WINE_DLL_DIRS)
@@ -1759,9 +1937,32 @@ def main():
                 launch_config_valid = False
         if not launch_config_valid:
             print("droiddeck-game-env: invalid configuration; using inherited environment", file=sys.stderr)
+        elif prefix_path:
+            client_root = env.get("STEAM_COMPAT_CLIENT_INSTALL_PATH") or ""
+            if client_root and not os.path.isdir(os.path.join(client_root, "steamapps")):
+                client_root = ""
+            target_prefix = resolve_shared_prefix(prefix_path, launch_config, app_id, client_root or None)
+            if target_prefix != prefix_path:
+                try:
+                    os.makedirs(target_prefix, exist_ok=True)
+                    prefix_path = target_prefix
+                    env["STEAM_COMPAT_DATA_PATH"] = prefix_path
+                    effective_env["STEAM_COMPAT_DATA_PATH"] = prefix_path
+                    print("droiddeck-game-env: shared prefix %s (game %s)" % (prefix_path, app_id), file=sys.stderr)
+                except OSError as error:
+                    print("droiddeck-game-env: shared prefix %s unavailable (%s); using game prefix" % (target_prefix, error),
+                          file=sys.stderr)
     if waiting:
         components = win_components(prefix_path, app_id, command[0], effective_env)
     if prefix_path and command:
+        try:
+            pruned = prune_dangling_proton_links(prefix_path)
+        except OSError as error:
+            pruned = 0
+            print("droiddeck-game-env: prefix symlink check skipped (%s)" % error, file=sys.stderr)
+        if pruned:
+            print("droiddeck-game-env: removed %d broken Proton symlink(s) from prefix before launch" % pruned,
+                  file=sys.stderr)
         try:
             restored = restore_compatible_system_dlls(prefix_path, command[0], effective_env)
             fixed = repair_foreign_system_dlls(prefix_path, command[0], effective_env)

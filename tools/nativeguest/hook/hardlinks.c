@@ -500,7 +500,7 @@ static void present_owner_as_root(uid_t *uid, gid_t *gid) {
         if (uid && gid && *gid == ANDROID_MEDIA_RW_GID) *uid = app_uid;
         return;
     }
-    if (uid && *uid == app_uid) *uid = 0;
+    if (uid && (*uid == app_uid || (app_uid == 0 && app_gid != 0 && *uid == (uid_t)app_gid))) *uid = 0;
     if (uid && gid && *gid == ANDROID_MEDIA_RW_GID) *uid = 0;
     if (gid && *gid == app_gid) *gid = 0;
 }

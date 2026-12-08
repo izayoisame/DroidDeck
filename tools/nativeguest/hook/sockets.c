@@ -256,8 +256,9 @@ static int peer_runs_as_app(pid_t pid) {
 static void present_peer_as_root(struct ucred *cred) {
     uid_t app_uid = (uid_t)call_orig_syscall(DDNATV_NR_REAL_GETUID, 0, 0, 0, 0, 0, 0);
     gid_t app_gid = (gid_t)call_orig_syscall(DDNATV_NR_REAL_GETGID, 0, 0, 0, 0, 0, 0);
-    if ((cred->uid != app_uid && cred->gid != app_gid) || peer_runs_as_app(cred->pid)) return;
-    if (cred->uid == app_uid) cred->uid = 0;
+    int uid_match = (cred->uid == app_uid) || (app_uid == 0 && app_gid != 0 && cred->uid == (uid_t)app_gid);
+    if ((!uid_match && cred->gid != app_gid) || peer_runs_as_app(cred->pid)) return;
+    if (uid_match) cred->uid = 0;
     if (cred->gid == app_gid) cred->gid = 0;
 }
 

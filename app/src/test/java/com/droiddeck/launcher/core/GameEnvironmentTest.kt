@@ -163,4 +163,29 @@ class GameEnvironmentTest {
         assertEquals(mapOf("FEX_TSOENABLED" to "1"), inherited.games["42"])
         assertTrue(GameEnvironment.withGameSync(GameEnvironment.Config(), "42", null).games.isEmpty())
     }
+
+    @Test fun sharedPrefixChoiceRespectsGlobalPerGameOverrideAndProtectedIds() {
+        val empty = GameEnvironment.Config()
+        assertFalse(GameEnvironment.defaults("PERFORMANCE", sharedPrefix = false).containsKey(GameEnvironment.SHARED_PREFIX))
+        assertEquals("1", GameEnvironment.defaults("PERFORMANCE", sharedPrefix = true)[GameEnvironment.SHARED_PREFIX])
+        assertNull(GameEnvironment.gameSharedPrefix(empty, "42"))
+        assertFalse(GameEnvironment.effectiveSharedPrefix(empty, "42", globalEnabled = false))
+        assertTrue(GameEnvironment.effectiveSharedPrefix(empty, "42", globalEnabled = true))
+
+        val forcedOn = GameEnvironment.withGameSharedPrefix(empty, "42", true)
+        assertEquals(true, GameEnvironment.gameSharedPrefix(forcedOn, "42"))
+        assertTrue(GameEnvironment.effectiveSharedPrefix(forcedOn, "42", globalEnabled = false))
+
+        val forcedOff = GameEnvironment.withGameSharedPrefix(forcedOn, "42", false)
+        assertEquals(false, GameEnvironment.gameSharedPrefix(forcedOff, "42"))
+        assertFalse(GameEnvironment.effectiveSharedPrefix(forcedOff, "42", globalEnabled = true))
+
+        val inherited = GameEnvironment.withGameSharedPrefix(forcedOff, "42", null)
+        assertNull(GameEnvironment.gameSharedPrefix(inherited, "42"))
+        assertTrue(inherited.games.isEmpty())
+
+        for (protectedId in GameEnvironment.PROTECTED_PREFIX_IDS) {
+            assertFalse(GameEnvironment.effectiveSharedPrefix(forcedOn, protectedId, globalEnabled = true))
+        }
+    }
 }

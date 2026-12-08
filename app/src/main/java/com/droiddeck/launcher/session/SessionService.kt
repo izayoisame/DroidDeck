@@ -68,6 +68,8 @@ class SessionService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var sessionPid = -1
+    private var sessionProxyPid = -1
+    private var sessionRootSuPrefix: List<String>? = null
     private val auxiliaryProcesses = HashMap<Int, Long>()
     private val auxiliaryProcessesLock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -788,33 +790,42 @@ class SessionService : Service() {
         val nativeUserland = NativeGuest.enabled(this)
         val fastPath = ProotFastPath.enabled(this, nativeUserland)
         val binds = sessionBinds(controllersOn, fakeInputDir, sessionDir, guest, sessionRoot, runtimeDir, sharedStorage, fastPath)
+        val rootSession = RootStorage.resolveForSession(this)
+        if (rootSession != null) guest.add(fastPathAt, "DD_ROOT_DIRECT_STORAGE=1")
         synchronized(stopLock) {
-            if (gen == sessionGen && SessionState.running) com.droiddeck.launcher.runtime.NativeGuest.sessionMode = nativeUserland
+            if (gen == sessionGen && SessionState.running) {
+                com.droiddeck.launcher.runtime.NativeGuest.sessionMode = nativeUserland
+                RootStorage.activeSession = rootSession
+            }
+        }
+        val rawSessionBindSpecs = LinuxRuntime.binds(this, sessionRoot, runtimeDir, sharedStorage, binds)
+        val sessionBindSpecs = if (rootSession != null) {
+            rootSession.rewriteBinds(rawSessionBindSpecs).also {
+                Log.i(TAG, "root direct storage: ${rootSession.emulatedRoot} -> ${rootSession.realRoot} (${rootSession.extraRewrites.size} external volume(s))")
+            }
+        } else {
+            rawSessionBindSpecs
         }
         val fastPathKey = if (fastPath) {
-            val prootBinds = LinuxRuntime.binds(
-                this, sessionRoot, runtimeDir, sharedStorage, binds,
-            )
             val root = LinuxRuntime.rootDir(this)
-            ProotFastPath.key(root, prootBinds)?.also { key ->
-                val env = ProotFastPath.guestEnv(root, prootBinds, key)
+            ProotFastPath.key(root, sessionBindSpecs)?.also { key ->
+                val env = ProotFastPath.guestEnv(root, sessionBindSpecs, key)
                 guest.addAll(fastPathAt, env)
                 shellGuest.addAll(fastPathAt, env)
-                Log.i(TAG, "proot: fast path on (${prootBinds.size} binds)")
+                Log.i(TAG, "proot: fast path on (${sessionBindSpecs.size} binds)")
             } ?: run {
-                Log.w(TAG, "proot: fast path off - ${prootBinds.size} binds (it holds ${ProotFastPath.MAX_BINDS}) or a path it cannot be told")
+                Log.w(TAG, "proot: fast path off - ${sessionBindSpecs.size} binds (it holds ${ProotFastPath.MAX_BINDS}) or a path it cannot be told")
                 null
             }
         } else null
 
-        val sessionBindSpecs = LinuxRuntime.binds(this, sessionRoot, runtimeDir, sharedStorage, binds)
+        LinuxRuntime.rememberSessionBinds(sessionBindSpecs)
         val command = if (nativeUserland) {
-            LinuxRuntime.rememberSessionBinds(sessionBindSpecs)
             com.droiddeck.launcher.runtime.NativeGuest.command(root, guest.first(), guest.drop(1))
         } else {
             val reason = if (NativeGuest.loader(root) == null) "missing glibc loader" else "missing native hook"
             Log.i(TAG, "guest runtime: using PRoot ($reason)")
-            LinuxRuntime.command(this, sessionRoot, runtimeDir, sharedStorage, binds, guest)
+            LinuxRuntime.commandWithBinds(this, root, sessionBindSpecs, guest)
         }
 
         val prootEnv = HostEnvironment()
@@ -835,14 +846,20 @@ class SessionService : Service() {
                 .forEach { (k, v) -> env[k] = v }
         } else prootEnv
 
-        // The terminal and the bottom desktop run the way the session does: without proot when it does
+        // The terminal and the bottom desktop run unprivileged (keeping standard /storage binds even if root direct storage is on)
         val terminalCommand = if (nativeUserland) {
             com.droiddeck.launcher.runtime.NativeGuest.command(root, shellGuest.first(), shellGuest.drop(1))
         } else {
-            LinuxRuntime.command(this, sessionRoot, runtimeDir, sharedStorage, binds, shellGuest)
+            LinuxRuntime.commandWithBinds(this, root, rawSessionBindSpecs, shellGuest)
         }
         val terminalHostEnvironment = LinkedHashMap(System.getenv())
-        hostEnv.asArray().forEach { entry ->
+        val terminalEnvSource = if (nativeUserland && rootSession != null) {
+            com.droiddeck.launcher.runtime.NativeGuest.sessionEnvironment(root, rawSessionBindSpecs, shellGuest.first(), SessionPrefs.guestHostname(this), lseEmu)
+                .map { (k, v) -> "$k=$v" }.toTypedArray()
+        } else {
+            hostEnv.asArray()
+        }
+        terminalEnvSource.forEach { entry ->
             val separator = entry.indexOf('=')
             if (separator > 0) terminalHostEnvironment[entry.substring(0, separator)] = entry.substring(separator + 1)
         }
@@ -897,22 +914,49 @@ class SessionService : Service() {
             return
         }
 
-        val line = command.joinToString(" ") {
+        val rootPidFile = if (rootSession != null) File(sessionDir, "guest-root.pid").apply { delete() } else null
+        val launchCommand = if (rootSession != null) {
+            val mergedEnv = LinkedHashMap<String, String>(System.getenv())
+            if (nativeUserland) mergedEnv.remove("LD_AUDIT")
+            hostEnv.asArray().forEach { entry ->
+                val separator = entry.indexOf('=')
+                if (separator > 0) mergedEnv[entry.substring(0, separator)] = entry.substring(separator + 1)
+            }
+            RootStorage.prepareWrappedCommand(this, rootSession, command, mergedEnv, root.path, rootPidFile)
+        } else {
+            command
+        }
+        val launchEnv = if (rootSession != null) null else hostEnv.asArray()
+
+        val line = launchCommand.joinToString(" ") {
             it.replace("\\", "\\\\").replace(" ", "\\ ")
         }
         watchLaunchRequests(sessionRoot)
         watchSyncWanted(root)
         EsyncPacks.fetchInBackground(this, root)
-        val pid = SessionEvents.step("guest-launch") { HostProcess.startUncounted(line, hostEnv.asArray(), root, { status ->
+        val onExit: (Int) -> Unit = { status ->
             if (gen != sessionGen) {
                 Log.i(TAG, "an earlier session's process ended ($status); the current one carries on")
-                return@startUncounted
+            } else {
+                val program = programStatus(sessionRoot)
+                Log.i(TAG, "session ended: $status" + if (program != null) " (program $program)" else "")
+                stopSession(program ?: status ?: -1, gen)
             }
-            val program = programStatus(sessionRoot)
-            Log.i(TAG, "session ended: $status" + if (program != null) " (program $program)" else "")
-            stopSession(program ?: status ?: -1, gen)
-        }, null, sessionLog.takeIf { "PROOT_PROFILE=1" in hostEnv.asArray() }) }
-        Log.i(TAG, "session pid $pid, log ${sessionLog.path}")
+        }
+        val rawPid = SessionEvents.step("guest-launch") {
+            if (rootSession != null) {
+                HostProcess.start(line, launchEnv, root, onExit, null, sessionLog.takeIf { "PROOT_PROFILE=1" in hostEnv.asArray() })
+            } else {
+                HostProcess.startUncounted(line, hostEnv.asArray(), root, onExit, null, sessionLog.takeIf { "PROOT_PROFILE=1" in hostEnv.asArray() })
+            }
+        }
+        val pid = if (rootSession != null && rootPidFile != null && rawPid > 1) {
+            RootStorage.waitForRealPid(rootPidFile, rawPid)
+        } else {
+            rawPid
+        }
+        val proxyPid = if (rootSession != null && rawPid > 1 && pid != rawPid) rawPid else -1
+        Log.i(TAG, "session pid $pid" + (if (proxyPid > 1) " (su proxy $proxyPid)" else "") + ", log ${sessionLog.path}")
         if (gen != sessionGen || !SessionState.running) {
             Log.i(TAG, "session stopped while its guest was starting; taking it down")
             if (gen == sessionGen) {
@@ -923,14 +967,29 @@ class SessionService : Service() {
             }
             abandonStart(gen, sessionDir, started)
             val workers = ownWorkers
-            if (pid > 1) Thread({ teardown(pid, workerSession = workers) }, "session-teardown").start()
-            else com.droiddeck.launcher.runtime.GuestWorkers.stopGuests(workers)
+            if (rootSession != null && (pid > 1 || proxyPid > 1)) {
+                Thread({
+                    RootStorage.teardownRootProcessTree(
+                        rootSession.suPrefix,
+                        listOf(pid, proxyPid),
+                        android.os.Process.myUid(),
+                        listOf(sessionDir, sessionRoot, LinuxRuntime.liveDir(this), File(root, "tmp/.wine-0")),
+                    )
+                    com.droiddeck.launcher.runtime.GuestWorkers.stopGuests(workers)
+                }, "session-teardown").start()
+            } else if (pid > 1) {
+                Thread({ teardown(pid, workerSession = workers) }, "session-teardown").start()
+            } else {
+                com.droiddeck.launcher.runtime.GuestWorkers.stopGuests(workers)
+            }
             return
         }
         sessionPid = pid
+        sessionProxyPid = proxyPid
+        sessionRootSuPrefix = rootSession?.suPrefix
         // Under the lock Stop clears it with, and only while this session still runs: a Stop since the
         // check above has cleared it already, and this would set it again for no running session.
-        val uncounted = com.droiddeck.launcher.runtime.GuestWorkers.runsInWorker(pid)
+        val uncounted = rootSession == null && com.droiddeck.launcher.runtime.GuestWorkers.runsInWorker(pid)
         synchronized(stopLock) {
             if (gen == sessionGen && SessionState.running)
                 com.droiddeck.launcher.runtime.GuestWorkers.sessionRootUncounted = uncounted
@@ -1003,6 +1062,7 @@ class SessionService : Service() {
     private fun abandonStart(gen: Int, sessionDir: File, started: List<SessionPart> = emptyList()) {
         val (ended, endedArch) = synchronized(stopLock) {
             if (gen != sessionGen || SessionState.running) return
+            RootStorage.activeSession = null
             components.clear()
             GpuClockPin.stop(this)
             GameThreadHints.stop()
@@ -1055,12 +1115,10 @@ class SessionService : Service() {
         guest.add("USER=root")
         guest.add("PATH=" + LinuxRuntime.GUEST_PATH)
         guest.add("TERM=xterm-256color")
+        val appLocale = com.droiddeck.launcher.core.AppLanguage.effective(this)
+        guest.add("LANG=" + DesktopLocale.lang(appLocale))
         if (SessionState.mode == MODE_DESKTOP) {
-            val appLocale = com.droiddeck.launcher.core.AppLanguage.effective(this)
-            guest.add("LANG=" + DesktopLocale.lang(appLocale))
             DesktopLocale.language(appLocale)?.let { guest.add("LANGUAGE=$it") }
-        } else {
-            guest.add("LANG=C.UTF-8")
         }
         guest.add("DD_STEAM_LANGUAGE=" + SteamLanguage.forLocale(
             com.droiddeck.launcher.core.AppLanguage.effective(this),
@@ -2396,6 +2454,7 @@ class SessionService : Service() {
         }
         completeNativeSleep()
         var workers = 0
+        var activeRootSuPrefix: List<String>? = null
         val (ended, endedArch) = synchronized(stopLock) {
             if (gen != null && gen != sessionGen) return
             // as it is when running is cleared: startup registers its workers under this lock too
@@ -2405,6 +2464,8 @@ class SessionService : Service() {
             // also when startup stopped before the guest ran
             com.droiddeck.launcher.runtime.NativeGuest.sessionMode = null
             com.droiddeck.launcher.runtime.GuestWorkers.sessionRootUncounted = null
+            activeRootSuPrefix = RootStorage.activeSession?.suPrefix
+            RootStorage.activeSession = null
             if (!SessionState.running) return
             if (relaunch) SessionState.confirmRelaunchStop()
             SessionEvents.record("guest.exited", mapOf("status" to status))
@@ -2434,6 +2495,10 @@ class SessionService : Service() {
         syncWatcher = null
         val prootPid = sessionPid
         sessionPid = -1
+        val proxyPid = sessionProxyPid
+        sessionProxyPid = -1
+        val rootSuPrefix = sessionRootSuPrefix ?: activeRootSuPrefix
+        sessionRootSuPrefix = null
         // The kept shell goes through the same teardown, which reads its descendants before signalling it.
         val shell = SessionTerminal.detach(sessionGen)?.let { pid -> readStat(pid)?.second?.let { pid to it } }
         val auxiliary = synchronized(auxiliaryProcessesLock) {
@@ -2459,14 +2524,31 @@ class SessionService : Service() {
         FakeInputWriter.releaseAllRingSlots()
         com.droiddeck.launcher.input.SteamTouchDevice.release()
         val steamClientMayRun = SessionState.mode == MODE_STEAM || SessionState.mode == MODE_DESKTOP
+        val rootFixupDirs = listOfNotNull(
+            ended,
+            LinuxRuntime.sessionRoot(this),
+            LinuxRuntime.liveDir(this),
+            File(LinuxRuntime.rootDir(this), "tmp/.wine-0"),
+        )
         val finishAfterTeardown: () -> Unit = {
-            if (prootPid > 1 || auxiliary.isNotEmpty()) {
+            if (prootPid > 1 || proxyPid > 1 || auxiliary.isNotEmpty() || rootSuPrefix != null) {
                 Thread({
-                    if (prootPid > 1 && steamClientMayRun) askSteamToExit(prootPid)
+                    if (prootPid > 1 && steamClientMayRun && rootSuPrefix == null) askSteamToExit(prootPid)
                     com.droiddeck.launcher.stores.gog.GogComet.end(stoppedSession)
                     auxiliary.forEach { (pid, started) -> teardown(pid, started) }
-                    if (prootPid > 1) teardown(prootPid, workerSession = workers)
-                    else com.droiddeck.launcher.runtime.GuestWorkers.stopGuests(workers)
+                    if (rootSuPrefix != null) {
+                        RootStorage.teardownRootProcessTree(
+                            rootSuPrefix,
+                            listOf(prootPid, proxyPid),
+                            android.os.Process.myUid(),
+                            rootFixupDirs,
+                        )
+                        com.droiddeck.launcher.runtime.GuestWorkers.stopGuests(workers)
+                    } else if (prootPid > 1) {
+                        teardown(prootPid, workerSession = workers)
+                    } else {
+                        com.droiddeck.launcher.runtime.GuestWorkers.stopGuests(workers)
+                    }
                     killGuestLeftovers(ended)
                     pruneSystemVulkanRuntime()
                     finishSessionStop(status, stoppedGen, collectEnded)

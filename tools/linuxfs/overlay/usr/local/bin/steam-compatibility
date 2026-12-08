@@ -170,9 +170,9 @@ dd_components() {
   else
     cm_app=""
   fi
-  if [ "$cm_app" = 2929927072 ] && [[ "${SteamAppId:-}" =~ ^[0-9]{1,10}$ ]] && (( 10#$SteamAppId > 0 && 10#$SteamAppId <= 4294967295 )); then
+  if { [ "$cm_app" = 2929927072 ] || [ "$cm_app" = 4294967290 ]; } && [[ "${SteamAppId:-}" =~ ^[0-9]{1,10}$ ]] && (( 10#$SteamAppId > 0 && 10#$SteamAppId <= 4294967295 )); then
     cm_app=$((10#$SteamAppId))
-  elif [ "$cm_app" = 2929927072 ] && [[ "${SteamGameId:-}" =~ ^[1-9][0-9]{9,19}$ ]] &&
+  elif { [ "$cm_app" = 2929927072 ] || [ "$cm_app" = 4294967290 ]; } && [[ "${SteamGameId:-}" =~ ^[1-9][0-9]{9,19}$ ]] &&
        { [ ${#SteamGameId} -lt 20 ] || [[ ! "$SteamGameId" > 18446744073709551615 ]]; } &&
        (( (10#$SteamGameId & 0xFFFFFFFF) == 0x02000000 && ((10#$SteamGameId >> 32) & 0xFFFFFFFF) != 0 )); then
     cm_app=$(( (10#$SteamGameId >> 32) & 0xFFFFFFFF ))
@@ -1395,10 +1395,10 @@ def tool_catalog(steam_root, extras=None):
     catalog = []
     for name, sources in OWN_TOOLS:
         depot = find_source(steam_root, sources)
-        if depot is None and name != TOOL:
+        if depot is None:
             continue
         catalog.append(tool_entry(name, display_name(
-            os.path.basename(depot).replace(" (ARM64)", " ARM64") if depot else "Proton ARM64"), depot, True))
+            os.path.basename(depot).replace(" (ARM64)", " ARM64")), depot, True))
     if extras is None:
         extras = {}
         try:
@@ -1608,9 +1608,13 @@ def choose_default(steam_default, state, request, catalog, adopt_steam=True, app
     elif adopt_steam and steam_default in names and not hidden and steam_default not in (
             state.get("default"), state.get("written", state.get("default") or TOOL)):
         state.update(default=steam_default, seq=now or now_ms(), source="steam")
-    if state.get("default") not in names and state.get("default") != TOOL:
-        state.update(default=TOOL, source="fallback")
-    return state["default"] if state["default"] in listed else TOOL, state
+    own = own_builds(catalog)
+    fallback = TOOL if TOOL in names or not names else (
+        max(own, key=lambda t: (build_key(t["dir"]), t["dir"]))["name"] if own else names[0]
+    )
+    if state.get("default") not in names and state.get("default") != fallback:
+        state.update(default=fallback, source="fallback")
+    return state["default"] if state["default"] in listed else (fallback if fallback in listed else TOOL), state
 
 
 def mapping_block(tokens):
@@ -1948,6 +1952,25 @@ def x64_repoint(steam_root, tool, live=False):
     return moved
 
 
+def sync_state_without_steam(catalog, directory=None):
+    with locked(directory):
+        state = read_json(state_path("state.json", directory))
+        newest, _ = own_proton_moves(state, catalog)
+        default, state = choose_default(
+            "", state, read_json(state_path("request.json", directory)), catalog, adopt_steam=False)
+        if newest and default == TOOL and state.get("source") not in ("app", "steam"):
+            default = newest
+            state.update(default=newest, seq=now_ms(), source="update")
+        names = [t["name"] for t in catalog]
+        if default not in names and names:
+            default = names[0]
+            state.update(default=default, source="fallback")
+        state["tools"] = catalog
+        state.setdefault("default", default)
+        write_json(state_path("state.json", directory), state)
+    return default
+
+
 def main():
     steam_root = sys.argv[1]
     if "--valve-proton-needed" in sys.argv[2:]:
@@ -1969,7 +1992,7 @@ def main():
         shutil.rmtree(legacy)
     for name, sources in OWN_TOOLS:
         depot = find_source(steam_root, sources)
-        if depot is None and name != TOOL:
+        if depot is None:
             remove_tool(os.path.join(tools, name))
             continue
         build_tool(os.path.join(tools, name), depot, sources, name)
@@ -1995,6 +2018,9 @@ def main():
         picks = valve_picks(steam_root)
         default = register_default(config, apps, protect=extras, catalog=catalog, settle=not steam_running(), picks=picks)
         print("steam-compatibility: default, %d installed title(s) and %d title(s) with a Valve pick set to %s" % (len(apps), len(picks), default))
+    else:
+        default = sync_state_without_steam(catalog)
+        print("steam-compatibility: no Steam config yet; default set to %s" % default)
     sync = os.path.join(os.path.dirname(os.path.realpath(__file__)), "droiddeck-esync")
     if os.path.isfile(sync):
         try:

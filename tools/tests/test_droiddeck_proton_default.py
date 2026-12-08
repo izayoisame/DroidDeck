@@ -250,6 +250,38 @@ class DroidDeckProtonDefaultTest(unittest.TestCase):
             newest, _ = COMPAT["own_proton_moves"]({}, list(catalog.values()))
             self.assertEqual(newest, catalog["DroidDeck-Proton 11-14.2"]["name"])
 
+    def test_sync_state_without_steam_picks_droiddeck_proton_and_honors_requests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            default = COMPAT["sync_state_without_steam"]([NEW, GE], directory=str(directory))
+            state = json.loads((directory / "state.json").read_text())
+            self.assertEqual(default, NEW["name"])
+            self.assertEqual(state["default"], NEW["name"])
+            self.assertEqual(state["tools"], [NEW, GE])
+
+            (directory / "request.json").write_text(json.dumps({"seq": 2, "valve": False, "dir": GE["dir"]}))
+            default = COMPAT["sync_state_without_steam"]([NEW, GE], directory=str(directory))
+            state = json.loads((directory / "state.json").read_text())
+            self.assertEqual(default, GE["name"])
+            self.assertEqual(state["default"], GE["name"])
+            self.assertEqual(state["applied"], 2)
+
+    def test_removing_proton_experimental_falls_back_to_installed_proton(self):
+        default, mapping, state = self.run_default(
+            {"default": TOOL, "source": "app", "written": TOOL, "tools": [VALVE, NEW, GE]},
+            [("0", TOOL)],
+            [NEW, GE],
+        )
+        self.assertEqual((default, mapping), (NEW["name"], {"0": NEW["name"]}))
+        self.assertEqual(state["source"], "fallback")
+        default, mapping, state = self.run_default(
+            {"default": TOOL, "source": "app", "written": TOOL, "tools": [VALVE, GE]},
+            [("0", TOOL)],
+            [GE],
+        )
+        self.assertEqual((default, mapping), (GE["name"], {"0": GE["name"]}))
+        self.assertEqual(state["source"], "fallback")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -520,7 +520,9 @@ static int ddnatv_lookup_passwd(const char *search_name, uid_t search_uid, int b
                 found = 1;
             }
         } else {
-            if (search_uid == 0 || search_uid == real_uid()) {
+            uid_t ruid = real_uid();
+            gid_t rgid = real_gid();
+            if (search_uid == 0 || search_uid == ruid || (ruid == 0 && rgid != 0 && search_uid == (uid_t)rgid)) {
                 snprintf(found_name, sizeof(found_name), "root");
                 snprintf(found_pass, sizeof(found_pass), "x");
                 found_uid = search_uid;
@@ -823,8 +825,10 @@ static struct passwd *present_privsep_user_as_root(struct passwd *pwd) {
         pwd->pw_uid = 0;
         pwd->pw_gid = 0;
     }
-    if (pwd && pwd->pw_uid == real_uid()) pwd->pw_uid = 0;
-    if (pwd && pwd->pw_gid == real_gid()) pwd->pw_gid = 0;
+    uid_t ruid = real_uid();
+    gid_t rgid = real_gid();
+    if (pwd && (pwd->pw_uid == ruid || (ruid == 0 && rgid != 0 && pwd->pw_uid == (uid_t)rgid))) pwd->pw_uid = 0;
+    if (pwd && pwd->pw_gid == rgid) pwd->pw_gid = 0;
     return pwd;
 }
 

@@ -57,6 +57,11 @@ target_compile_options(ddexec PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack
 target_link_options(ddexec PRIVATE -nostdlib -Wl,-e,_start -Wl,-z,noexecstack -Wl,--no-undefined -Wl,-Bsymbolic
     -Wl,-z,max-page-size=16384)
 
+add_library(ddrootexec SHARED ddrootexec/ddrootexec.c)
+target_compile_options(ddrootexec PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables)
+target_link_options(ddrootexec PRIVATE -nostdlib -Wl,-e,_start -Wl,-z,noexecstack -Wl,--no-undefined -Wl,-Bsymbolic
+    -Wl,-z,max-page-size=16384)
+
 add_library(ddvenc SHARED venc/venc_server.cpp)
 target_compile_features(ddvenc PRIVATE cxx_std_17)
 target_link_libraries(ddvenc mediandk log)

@@ -443,6 +443,41 @@ class WinCompSourcesTest {
         AutoComponents.drain(app)
     }
 
+    @Test fun launchDiscoveryFallsBackToCachedCatalogWhenRefreshStalls() = withFakeWorker {
+        session = true
+        gameUp = true
+        val appId = 9876599
+        val unblock = java.util.concurrent.CountDownLatch(1)
+        val started = java.util.concurrent.CountDownLatch(1)
+        val oldTimeout = AutoComponents.launchCatalogTimeoutMs
+        AutoComponents.resetLaunchCatalogState()
+        AutoComponents.launchCatalogTimeoutMs = 100L
+        AutoComponents.catalogOf = { _, network ->
+            if (!network) catalog3
+            else {
+                started.countDown()
+                unblock.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                catalog3
+            }
+        }
+        try {
+            val t0 = System.nanoTime()
+            assertTrue(AutoComponents.prepareLaunch(app, payback(appId)))
+            val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+            assertTrue("expected cached fallback within 1500ms, took ${elapsedMs}ms", elapsedMs < 1_500L)
+            assertTrue(started.await(1, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(setOf("d3dx9", "vcredist2013_dll", "vcredist2019_dll"), AutoComponents.Pending.ids(app, appId.toString()).toSet())
+        } finally {
+            unblock.countDown()
+            AutoComponents.launchCatalogTimeoutMs = oldTimeout
+            AutoComponents.resetLaunchCatalogState()
+            AutoComponents.catalogOf = { _, _ -> catalog3 }
+            session = false
+            gameUp = false
+            AutoComponents.drain(app)
+        }
+    }
+
     @Test fun pendingRepairsSurviveTemporaryCatalogFetchFailure() = withFakeWorker {
         val id = "vcredist2010_dll"
         AutoComponents.catalogOf = { _, _ -> null }

@@ -311,8 +311,9 @@ object StorageScan {
                 val id = SteamStorage.shortcutId(dir.name)
                 val cache = id?.let { caches[it] }
                 val cacheBytes = cache?.let { walker.measure(it) } ?: 0
+                val sharedPrefixId = com.droiddeck.launcher.core.GameEnvironment.SHARED_PREFIX_ID
                 when {
-                    dir.name == "0" -> kept.add(KeptPrefix(dir, PrefixOwner.SHARED, null, bytes, lib.label, lib.x64))
+                    dir.name == "0" || dir.name == sharedPrefixId -> kept.add(KeptPrefix(dir, PrefixOwner.SHARED, null, bytes, lib.label, lib.x64))
                     id != null && (id in launchers || id in users) -> kept.add(KeptPrefix(dir, PrefixOwner.LAUNCHER,
                         launchers[id] ?: live[id]?.ifEmpty { null }, bytes, lib.label, lib.x64, users[id].orEmpty().toList(), cache, cacheBytes))
                     id != null && id in live -> kept.add(KeptPrefix(dir, PrefixOwner.GAME, live[id]?.ifEmpty { null }, bytes, lib.label, lib.x64, shaders = cache, shaderBytes = cacheBytes))
@@ -325,8 +326,9 @@ object StorageScan {
             }
             if (!ownersRead) continue
             val prefixIds = dirs.mapNotNullTo(HashSet()) { SteamStorage.shortcutId(it.name) }
+            val sharedId = com.droiddeck.launcher.core.GameEnvironment.SHARED_PREFIX_ID.toLongOrNull()
             for ((id, cache) in caches) {
-                if (id in prefixIds || id in live || id in launchers || id in users) continue
+                if (id == sharedId || id in prefixIds || id in live || id in launchers || id in users) continue
                 leftovers.add(Leftover(id, null, cache, walker.measure(cache), true, shortcut = true, name = folders[id]?.let { File(it).name }))
             }
         }

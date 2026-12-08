@@ -107,7 +107,19 @@ object Library {
         context: Context, appId: Long, preferredLibrary: File? = null,
         libraries: List<File> = steamLibraries(context).map { it.first },
     ): File? {
-        val ids = listOf(appId.toString(), java.lang.Integer.toString(appId.toInt())).distinct()
+        val scope = (appId and 0xFFFFFFFFL).toString()
+        val useShared = runCatching {
+            com.droiddeck.launcher.core.GameEnvironment.effectiveSharedPrefix(
+                com.droiddeck.launcher.session.GameEnvironmentStore.read(context),
+                scope,
+                SessionPrefs.sharedPrefix(context),
+            )
+        }.getOrDefault(false)
+        val ids = buildList {
+            if (useShared) add(com.droiddeck.launcher.core.GameEnvironment.SHARED_PREFIX_ID)
+            add(appId.toString())
+            add(java.lang.Integer.toString(appId.toInt()))
+        }.distinct()
         return prefixRoots(context, libraries, preferredLibrary).asSequence()
             .flatMap { root -> ids.asSequence().map { id -> File(root, "steamapps/compatdata/$id/pfx") } }
             .firstOrNull { it.isDirectory }

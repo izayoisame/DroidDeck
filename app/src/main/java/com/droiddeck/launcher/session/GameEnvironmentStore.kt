@@ -92,6 +92,13 @@ object GameEnvironmentStore {
     }
 
     @Synchronized
+    fun setGameSharedPrefix(context: Context, scope: String, on: Boolean?): GameEnvironment.Config {
+        val config = GameEnvironment.withGameSharedPrefix(read(context), scope, on)
+        save(context, config)
+        return config
+    }
+
+    @Synchronized
     fun setGameDirectController(context: Context, scope: String, on: Boolean): GameEnvironment.Config {
         val config = GameEnvironment.withGameDirectController(read(context), scope, on)
         save(context, config)
@@ -121,7 +128,13 @@ object GameEnvironmentStore {
     ) {
         publishGameCores(context)
         val stored = config ?: read(context)
-        val resolved = GameEnvironment.withKnownGames(stored).copy(shared = GameEnvironment.defaults(SessionPrefs.fexPreset(context), SessionPrefs.forceSsbs(context)) + stored.shared)
+        val resolved = GameEnvironment.withKnownGames(stored).copy(
+            shared = GameEnvironment.defaults(
+                SessionPrefs.fexPreset(context),
+                SessionPrefs.forceSsbs(context),
+                SessionPrefs.sharedPrefix(context),
+            ) + stored.shared,
+        )
         val json = encode(resolved)
         val dxvk = TextureFiltering.dxvkOptions(
             SessionPrefs.textureAnisotropy(context), SessionPrefs.textureLodBias(context),
