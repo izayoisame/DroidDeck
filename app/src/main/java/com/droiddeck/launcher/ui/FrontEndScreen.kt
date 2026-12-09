@@ -248,6 +248,7 @@ class FrontEndActions(
     val onVkBridgeSafe: (Boolean) -> Unit = {},
     val onBridgeProtonDxvk: (Boolean) -> Unit = {},
     val onFrameGenPick: (FrameGen.Mode) -> Unit,
+    val onImportLossless: () -> Unit = {},
     val onProtons: () -> Unit,
     val onComponents: (focusContent: Boolean) -> Unit,
     val onGameComponents: (Library.SteamGame) -> Unit = { onComponents(true) },
