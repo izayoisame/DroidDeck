@@ -5,7 +5,8 @@ run-name: ${{ github.event_name == 'pull_request' && format('unit tests for pr {
 # Build validation folds this workflow's result into the "Build APK" commit status, and Release APKs requires it.
 on:
   push:
-    branches: [ main ]
+    branches-ignore:
+      - temp-apk-download
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
@@ -28,7 +29,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: unit-tests-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.run_id }}
+  group: unit-tests-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref_name) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
@@ -124,6 +125,7 @@ jobs:
         id: unit-tests
         env:
           DROIDDECK_BUILD_LABEL: ${{ steps.build-label.outputs.label }}
+          DROIDDECK_BUNDLE_PACKS: ${{ github.repository != 'Droid-Deck/DroidDeck' && '1' || '' }}
           SGDB_API_KEY: ${{ secrets.SGDB_API_KEY }}
         run: |
           set -o pipefail
