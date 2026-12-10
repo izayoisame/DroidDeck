@@ -955,18 +955,38 @@ class ProtonRunTest(Temp):
 
     def test_shared_prefix_redirects_compatdata_while_keeping_per_game_identity(self):
         cfg = self.write("home/.config/droiddeck/game-environment.json",
-                         '{"version": 1, "shared": {"DROIDDECK_SHARED_PREFIX": "1"}, "games": {"2733369025": {"DROIDDECK_SHARED_PREFIX": "0"}}}')
+                         '{"version": 1, "shared": {"DROIDDECK_SHARED_PREFIX": "1"}, '
+                         '"games": {"2733369025": {"DROIDDECK_SHARED_PREFIX": "0"}, '
+                         '"413151": {"DROIDDECK_SHARED_PREFIX": "1"}}}')
         bat = self.write("Games/Local/Game/game.exe", b"MZ")
+        info = {"common": {"type": "Game"}, "config": {"launch": {
+            "0": {"executable": "Game.exe", "type": "default", "config": {"oslist": "windows"}}}}}
+        self.write("Steam/appcache/appinfo.vdf", appinfo({413150: info, 413151: info}))
+        self.game("413150", "Cloud Game", "Game.exe")
+        self.game("413151", "Opted In Steam Game", "Game.exe")
         with mock.patch.dict(os.environ, {"HOME": str(self.tmp / "home")}):
+            # Non-Steam game follows global ON -> shared prefix.
             code, calls, _ = self.run_main(["--app", "2733369024", "--", str(bat)])
             self.assertIsNone(code)
             env = calls[0][2]
             self.assertEqual(env["STEAM_COMPAT_DATA_PATH"], str(self.root / "steamapps" / "compatdata" / "4294967290"))
             self.assertEqual(env["SteamGameId"], str((2733369024 << 32) | 0x02000000))
 
+            # Non-Steam game with per-game OFF -> dedicated prefix.
             code, calls, _ = self.run_main(["--app", "2733369025", "--", str(bat)])
             self.assertIsNone(code)
             self.assertEqual(calls[0][2]["STEAM_COMPAT_DATA_PATH"], str(self.root / "steamapps" / "compatdata" / "2733369025"))
+
+            # Steam store game keeps dedicated prefix by default even when global is ON.
+            code, calls, _ = self.run_main(["--app", "413150"])
+            self.assertIsNone(code)
+            self.assertEqual(calls[0][2]["STEAM_COMPAT_DATA_PATH"], str(self.root / "steamapps" / "compatdata" / "413150"))
+
+            # Steam store game explicitly opted into shared prefix -> shared prefix.
+            code, calls, _ = self.run_main(["--app", "413151"])
+            self.assertIsNone(code)
+            self.assertEqual(calls[0][2]["STEAM_COMPAT_DATA_PATH"], str(self.root / "steamapps" / "compatdata" / "4294967290"))
+            self.assertEqual(calls[0][2]["SteamAppId"], "413151")
 
             # Explicit --prefix stays untouched even when global shared prefix is on.
             code, calls, _ = self.run_main(["--prefix", "777", "--", str(bat)])

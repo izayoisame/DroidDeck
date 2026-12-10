@@ -48,7 +48,13 @@ object GameEnvironment {
     /** Dedicated compatdata folder ID shared by games when the user opts into shared prefixes. */
     const val SHARED_PREFIX_ID = "4294967290"
 
+    /** Steam store apps use IDs below 2^31; non-Steam / locally added shortcuts set bit 31 (0x80000000). */
+    const val STEAM_APP_ID_LIMIT = 1L shl 31
+
     val PROTECTED_PREFIX_IDS = setOf("0", "250820", "2596113170", "2929927072", SHARED_PREFIX_ID)
+
+    fun isSteamAppScope(scope: String): Boolean =
+        scope.toLongOrNull()?.let { it in 1L until STEAM_APP_ID_LIMIT } == true
 
     fun gameSharedPrefix(config: Config, scope: String): Boolean? =
         if (scope.isEmpty()) null else when (config.games[scope]?.get(SHARED_PREFIX)?.lowercase()) {
@@ -68,7 +74,9 @@ object GameEnvironment {
 
     fun effectiveSharedPrefix(config: Config, scope: String, globalEnabled: Boolean): Boolean {
         if (scope.isEmpty() || scope in PROTECTED_PREFIX_IDS) return false
-        return gameSharedPrefix(config, scope) ?: globalEnabled
+        gameSharedPrefix(config, scope)?.let { return it }
+        if (isSteamAppScope(scope)) return false
+        return globalEnabled
     }
 
     fun gameNoSteam(config: Config, scope: String): Boolean =

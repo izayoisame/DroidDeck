@@ -566,6 +566,11 @@ def shared_prefix_enabled(appid, config_path=None):
             override = _shared_prefix_flag(game.get("DROIDDECK_SHARED_PREFIX"))
             if override is not None:
                 return override
+    try:
+        if int(scope) < STEAM_APP_LIMIT:
+            return False
+    except ValueError:
+        return False
     shared = data.get("shared")
     if isinstance(shared, dict):
         return _shared_prefix_flag(shared.get("DROIDDECK_SHARED_PREFIX")) is True

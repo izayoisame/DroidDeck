@@ -4316,37 +4316,58 @@ class ForceSsbsTest(unittest.TestCase):
 
 class SharedPrefixTest(unittest.TestCase):
     def test_shared_prefix_respects_global_per_game_override_and_protected_ids(self):
+        steam_app = "12345"
+        non_steam_a = "2733369024"
+        non_steam_b = "2733369025"
+
         cfg_off = {"version": 1, "shared": {}, "games": {}}
         cfg_on = {"version": 1, "shared": {"DROIDDECK_SHARED_PREFIX": "1"}, "games": {}}
-        self.assertFalse(MODULE["shared_prefix_enabled"](cfg_off, "12345"))
-        self.assertTrue(MODULE["shared_prefix_enabled"](cfg_on, "12345"))
+        self.assertFalse(MODULE["shared_prefix_enabled"](cfg_off, non_steam_a))
+        self.assertTrue(MODULE["shared_prefix_enabled"](cfg_on, non_steam_a))
+        # Steam store games default to their stock dedicated prefix so Steam Cloud Saves work.
+        self.assertFalse(MODULE["shared_prefix_enabled"](cfg_on, steam_app))
 
-        cfg_override_on = {"version": 1, "shared": {}, "games": {"12345": {"DROIDDECK_SHARED_PREFIX": "1"}}}
-        self.assertTrue(MODULE["shared_prefix_enabled"](cfg_override_on, "12345"))
-        self.assertFalse(MODULE["shared_prefix_enabled"](cfg_override_on, "99999"))
+        cfg_override_on = {"version": 1, "shared": {}, "games": {
+            steam_app: {"DROIDDECK_SHARED_PREFIX": "1"},
+            non_steam_a: {"DROIDDECK_SHARED_PREFIX": "1"},
+        }}
+        self.assertTrue(MODULE["shared_prefix_enabled"](cfg_override_on, steam_app))
+        self.assertTrue(MODULE["shared_prefix_enabled"](cfg_override_on, non_steam_a))
+        self.assertFalse(MODULE["shared_prefix_enabled"](cfg_override_on, non_steam_b))
 
-        cfg_override_off = {"version": 1, "shared": {"DROIDDECK_SHARED_PREFIX": "1"}, "games": {"12345": {"DROIDDECK_SHARED_PREFIX": "0"}}}
-        self.assertFalse(MODULE["shared_prefix_enabled"](cfg_override_off, "12345"))
-        self.assertTrue(MODULE["shared_prefix_enabled"](cfg_override_off, "99999"))
+        cfg_override_off = {"version": 1, "shared": {"DROIDDECK_SHARED_PREFIX": "1"}, "games": {
+            non_steam_a: {"DROIDDECK_SHARED_PREFIX": "0"},
+        }}
+        self.assertFalse(MODULE["shared_prefix_enabled"](cfg_override_off, non_steam_a))
+        self.assertTrue(MODULE["shared_prefix_enabled"](cfg_override_off, non_steam_b))
 
         for protected_id in ("0", "250820", "2596113170", "2929927072", "4294967290"):
             self.assertFalse(MODULE["shared_prefix_enabled"](cfg_on, protected_id))
 
         self.assertEqual(
-            MODULE["resolve_shared_prefix"]("/mnt/sd/steamapps/compatdata/12345", cfg_on, "12345", "/root/.local/share/Steam"),
+            MODULE["resolve_shared_prefix"]("/mnt/sd/steamapps/compatdata/%s" % non_steam_a, cfg_on, non_steam_a, "/root/.local/share/Steam"),
             "/root/.local/share/Steam/steamapps/compatdata/4294967290",
         )
         self.assertEqual(
-            MODULE["resolve_shared_prefix"]("/steam/steamapps/compatdata/12345", cfg_on, "12345"),
+            MODULE["resolve_shared_prefix"]("/steam/steamapps/compatdata/%s" % non_steam_a, cfg_on, non_steam_a),
+            "/steam/steamapps/compatdata/4294967290",
+        )
+        # Steam game stays on its own compatdata/<appId> under global ON, unless opted in per game.
+        self.assertEqual(
+            MODULE["resolve_shared_prefix"]("/steam/steamapps/compatdata/%s" % steam_app, cfg_on, steam_app),
+            "/steam/steamapps/compatdata/%s" % steam_app,
+        )
+        self.assertEqual(
+            MODULE["resolve_shared_prefix"]("/steam/steamapps/compatdata/%s" % steam_app, cfg_override_on, steam_app),
             "/steam/steamapps/compatdata/4294967290",
         )
         self.assertEqual(
-            MODULE["resolve_shared_prefix"]("/steam/steamapps/compatdata/2929927072", cfg_on, "12345"),
+            MODULE["resolve_shared_prefix"]("/steam/steamapps/compatdata/2929927072", cfg_on, non_steam_a),
             "/steam/steamapps/compatdata/2929927072",
         )
         self.assertEqual(
-            MODULE["game_id"]({"STEAM_COMPAT_DATA_PATH": "/steam/steamapps/compatdata/4294967290", "SteamAppId": "12345"}),
-            "12345",
+            MODULE["game_id"]({"STEAM_COMPAT_DATA_PATH": "/steam/steamapps/compatdata/4294967290", "SteamAppId": steam_app}),
+            steam_app,
         )
         shortcut_game_id = str((2733369024 << 32) | 0x02000000)
         self.assertEqual(

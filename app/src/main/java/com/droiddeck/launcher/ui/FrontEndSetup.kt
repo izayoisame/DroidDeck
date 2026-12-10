@@ -1146,7 +1146,12 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
     val useDefault = stringResource(R.string.comp_game_use_general)
     val sharedPrefixOnLabel = stringResource(R.string.game_shared_prefix_on)
     val sharedPrefixOffLabel = stringResource(R.string.game_shared_prefix_off)
-    val globalSharedPrefixLabel = if (com.droiddeck.launcher.session.SessionPrefs.sharedPrefix(appContext)) sharedPrefixOnLabel else sharedPrefixOffLabel
+    val defaultSharedPrefix = com.droiddeck.launcher.core.GameEnvironment.effectiveSharedPrefix(
+        com.droiddeck.launcher.core.GameEnvironment.Config(),
+        scope,
+        com.droiddeck.launcher.session.SessionPrefs.sharedPrefix(appContext),
+    )
+    val globalSharedPrefixLabel = if (defaultSharedPrefix) sharedPrefixOnLabel else sharedPrefixOffLabel
     val generalFex = com.droiddeck.launcher.core.FexPreset.byId(com.droiddeck.launcher.session.SessionPrefs.fexPreset(appContext))
     val custom = stringResource(R.string.comp_game_fex_custom)
     val customSync = stringResource(R.string.game_sync_custom)

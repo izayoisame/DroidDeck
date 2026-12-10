@@ -31,6 +31,7 @@ session_debug_dir = GAME_DEBUG["session_debug_dir"]
 SHARED_PREFIX_ID = "4294967290"
 SHARED_PREFIXES = {"2929927072", SHARED_PREFIX_ID}
 PROTECTED_PREFIX_IDS = {"0", "250820", "2596113170", "2929927072", SHARED_PREFIX_ID}
+STEAM_APP_LIMIT = 2 ** 31
 
 
 def _shared_prefix_flag(value):
@@ -54,6 +55,11 @@ def shared_prefix_enabled(config, app_id):
             override = _shared_prefix_flag(game.get("DROIDDECK_SHARED_PREFIX"))
             if override is not None:
                 return override
+    try:
+        if int(app_id) < STEAM_APP_LIMIT:
+            return False
+    except ValueError:
+        return False
     shared = config.get("shared")
     if isinstance(shared, dict):
         return _shared_prefix_flag(shared.get("DROIDDECK_SHARED_PREFIX")) is True

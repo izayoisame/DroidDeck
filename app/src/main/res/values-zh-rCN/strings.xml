@@ -640,7 +640,7 @@
     <string name="perf_root_direct_storage_enabled">已启用 Root 真实路径直通（%1$s），下次启动会话生效。</string>
     <string name="perf_root_direct_storage_failed">无法启用 Root 真实路径直通：%1$s</string>
     <string name="perf_shared_prefix">多游戏共用前缀</string>
-    <string name="perf_shared_prefix_hint">让多个游戏共用同一个共享前缀（compatdata/4294967290），节省存储空间并共享已安装的字体和运行库。默认关闭，单个游戏可在“游戏设置”中单独开启或排除。</string>
+    <string name="perf_shared_prefix_hint">让非 Steam / 本地添加的游戏共用同一个共享前缀（compatdata/4294967290），节省存储空间并共享已安装的字体和运行库。Steam 下载的游戏默认保持独立前缀以保证云存档正常；默认关闭，单个游戏均可在“游戏设置”中单独开启或排除。</string>
     <string name="game_shared_prefix_title">共用前缀</string>
     <string name="game_shared_prefix_on">共用共享前缀（compatdata/4294967290）</string>
     <string name="game_shared_prefix_on_detail">与其它开启此项的游戏共用同一个前缀，节省空间并复用运行库</string>

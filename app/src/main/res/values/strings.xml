@@ -674,7 +674,7 @@
     <string name="perf_root_direct_storage_enabled">Root direct storage enabled (%1$s). Takes effect on the next session.</string>
     <string name="perf_root_direct_storage_failed">Could not enable root direct storage: %1$s</string>
     <string name="perf_shared_prefix">Share one Wine prefix across games</string>
-    <string name="perf_shared_prefix_hint">Let games reuse one shared prefix (compatdata/4294967290) to save storage and share installed fonts and runtimes. Off by default; individual games can override this in Game settings.</string>
+    <string name="perf_shared_prefix_hint">Let non-Steam and locally added games reuse one shared prefix (compatdata/4294967290) to save storage and share installed fonts and runtimes. Steam games keep their dedicated prefix by default for Steam Cloud Saves. Off by default; individual games can override this in Game settings.</string>
     <string name="game_shared_prefix_title">Shared Wine prefix</string>
     <string name="game_shared_prefix_on">Shared prefix (compatdata/4294967290)</string>
     <string name="game_shared_prefix_on_detail">Share one prefix with other games that enable this option to save space and reuse runtimes</string>

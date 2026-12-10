@@ -166,26 +166,38 @@ class GameEnvironmentTest {
 
     @Test fun sharedPrefixChoiceRespectsGlobalPerGameOverrideAndProtectedIds() {
         val empty = GameEnvironment.Config()
+        val steamApp = "1245620"
+        val nonSteamApp = "2733369024"
+        assertTrue(GameEnvironment.isSteamAppScope(steamApp))
+        assertFalse(GameEnvironment.isSteamAppScope(nonSteamApp))
         assertFalse(GameEnvironment.defaults("PERFORMANCE", sharedPrefix = false).containsKey(GameEnvironment.SHARED_PREFIX))
         assertEquals("1", GameEnvironment.defaults("PERFORMANCE", sharedPrefix = true)[GameEnvironment.SHARED_PREFIX])
-        assertNull(GameEnvironment.gameSharedPrefix(empty, "42"))
-        assertFalse(GameEnvironment.effectiveSharedPrefix(empty, "42", globalEnabled = false))
-        assertTrue(GameEnvironment.effectiveSharedPrefix(empty, "42", globalEnabled = true))
 
-        val forcedOn = GameEnvironment.withGameSharedPrefix(empty, "42", true)
-        assertEquals(true, GameEnvironment.gameSharedPrefix(forcedOn, "42"))
-        assertTrue(GameEnvironment.effectiveSharedPrefix(forcedOn, "42", globalEnabled = false))
+        // Non-Steam / locally added games follow the global toggle.
+        assertNull(GameEnvironment.gameSharedPrefix(empty, nonSteamApp))
+        assertFalse(GameEnvironment.effectiveSharedPrefix(empty, nonSteamApp, globalEnabled = false))
+        assertTrue(GameEnvironment.effectiveSharedPrefix(empty, nonSteamApp, globalEnabled = true))
 
-        val forcedOff = GameEnvironment.withGameSharedPrefix(forcedOn, "42", false)
-        assertEquals(false, GameEnvironment.gameSharedPrefix(forcedOff, "42"))
-        assertFalse(GameEnvironment.effectiveSharedPrefix(forcedOff, "42", globalEnabled = true))
+        // Steam store games default to their dedicated prefix even when global shared prefix is ON (for Steam Cloud Saves).
+        assertNull(GameEnvironment.gameSharedPrefix(empty, steamApp))
+        assertFalse(GameEnvironment.effectiveSharedPrefix(empty, steamApp, globalEnabled = false))
+        assertFalse(GameEnvironment.effectiveSharedPrefix(empty, steamApp, globalEnabled = true))
 
-        val inherited = GameEnvironment.withGameSharedPrefix(forcedOff, "42", null)
-        assertNull(GameEnvironment.gameSharedPrefix(inherited, "42"))
+        // Explicit per-game overrides still work for both Steam and non-Steam games.
+        val steamForcedOn = GameEnvironment.withGameSharedPrefix(empty, steamApp, true)
+        assertEquals(true, GameEnvironment.gameSharedPrefix(steamForcedOn, steamApp))
+        assertTrue(GameEnvironment.effectiveSharedPrefix(steamForcedOn, steamApp, globalEnabled = false))
+
+        val nonSteamForcedOff = GameEnvironment.withGameSharedPrefix(empty, nonSteamApp, false)
+        assertEquals(false, GameEnvironment.gameSharedPrefix(nonSteamForcedOff, nonSteamApp))
+        assertFalse(GameEnvironment.effectiveSharedPrefix(nonSteamForcedOff, nonSteamApp, globalEnabled = true))
+
+        val inherited = GameEnvironment.withGameSharedPrefix(nonSteamForcedOff, nonSteamApp, null)
+        assertNull(GameEnvironment.gameSharedPrefix(inherited, nonSteamApp))
         assertTrue(inherited.games.isEmpty())
 
         for (protectedId in GameEnvironment.PROTECTED_PREFIX_IDS) {
-            assertFalse(GameEnvironment.effectiveSharedPrefix(forcedOn, protectedId, globalEnabled = true))
+            assertFalse(GameEnvironment.effectiveSharedPrefix(steamForcedOn, protectedId, globalEnabled = true))
         }
     }
 }
