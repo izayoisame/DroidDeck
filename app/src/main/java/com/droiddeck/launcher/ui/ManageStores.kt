@@ -100,9 +100,7 @@ internal object StoreTabsState {
         }
     }
 
-    // The Stores tab needs at least one shown store to open on.
     fun setShown(context: android.content.Context, store: Store, show: Boolean): Boolean {
-        if (!show && tabs.count { it.shown } <= 1) return false
         tabs = tabs.map { if (it.store == store) it.copy(shown = show) else it }
         save(context, arranged = false)
         return true
@@ -118,9 +116,9 @@ internal object StoreTabsState {
         SessionPrefs.saveStoresTabs(context, tabs.map { it.store.id }, tabs.filterNot { it.shown }.map { it.store.id }.toSet(), arranged)
 }
 
-/** The Library tabs that are not stores but sort among them in Manage stores. Only Favorites, Custom games and Hidden can be turned off; Hidden starts off. */
+/** The Library tabs that are not stores but sort among them in Manage stores. All of them can be turned off; Hidden starts off. */
 internal val LIBRARY_OWN_TABS = listOf(LIBRARY_FAVORITES, Library.SOURCE_STEAM, Library.ADDED, LIBRARY_HIDDEN)
-internal val LIBRARY_HIDEABLE_TABS = setOf(LIBRARY_FAVORITES, Library.ADDED, LIBRARY_HIDDEN)
+internal val LIBRARY_HIDEABLE_TABS = setOf(LIBRARY_FAVORITES, Library.SOURCE_STEAM, Library.ADDED, LIBRARY_HIDDEN)
 
 /** Favorites, then Steam, ahead of the stores; Custom games and Hidden after them (null: the end). */
 internal val DEFAULT_LIBRARY_PLACES: List<Pair<String, String?>> =

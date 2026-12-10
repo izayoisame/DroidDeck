@@ -175,7 +175,7 @@ internal fun AddGameButton(onClick: () -> Unit) {
     val label = stringResource(R.string.games_add)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.paneItem("games:add").size(32.dp).clip(CircleShape)
+        modifier = Modifier.paneItem("games:add").testTag("library-add-game").size(32.dp).clip(CircleShape)
             .background(if (focused || hovered) pal.signal.copy(alpha = 0.18f) else colors.surfaceVariant)
             .glideBorder(focused, CircleShape, pal.signal)
             .hoverable(src).clickable(interactionSource = src, indication = LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
