@@ -181,6 +181,26 @@ class LibraryVisibilityTest {
         GamesDialogState.adding = false
     }
 
+    @Test fun theAllTabAlsoShowsTheAddLocalGameButton() {
+        show()
+        compose.onNodeWithTag("library-add-game").assertIsDisplayed().performClick()
+        assertTrue(GamesDialogState.adding)
+        GamesDialogState.adding = false
+    }
+
+    @Test fun allGameStoresIncludingSteamCanBeHiddenInLibrary() {
+        SessionPrefs.setStoresTabHidden(ctx, Store.tabbed.map { it.id }.toSet())
+        SessionPrefs.setLibraryTabsHidden(ctx, setOf(Library.SOURCE_STEAM))
+        StoreTabsState.load(ctx)
+        show()
+        compose.onNodeWithTag("library-source-steam").assertDoesNotExist()
+        for (store in Store.tabbed) {
+            compose.onNodeWithTag("library-source-${store.id}").assertDoesNotExist()
+        }
+        compose.onNodeWithTag("library-manage-stores").assertIsDisplayed()
+        compose.onNodeWithTag("library-add-game").assertIsDisplayed()
+    }
+
     @Test fun theStoresOwnedGamesLinkRevealsOwnedGamesDespiteTheSavedInstalledOnlyView() {
         assertFalse(SessionPrefs.libraryShowUninstalled(ctx))
         LibraryView.showOwned(ctx, Store.GOG)

@@ -31,6 +31,10 @@ internal fun FrameGenGroup(s: FrontEndState, a: FrontEndActions) {
                             a.onFrameGenPick(mode)
                             host.open = null
                         },
+                        onImportLossless = {
+                            a.onImportLossless()
+                            host.open = null
+                        },
                         focusModifier = Modifier.focusRequester(firstItemFocus),
                         legacyButtons = true,
                     )

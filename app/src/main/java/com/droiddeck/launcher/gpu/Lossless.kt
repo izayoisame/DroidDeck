@@ -2,6 +2,7 @@ package com.droiddeck.launcher.gpu
 
 import android.content.Context
 import android.util.Log
+import com.droiddeck.launcher.R
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import com.droiddeck.launcher.session.GameStorage
 import java.io.File
@@ -9,9 +10,13 @@ import java.security.DigestOutputStream
 import java.security.MessageDigest
 
 object Lossless {
-    data class State(val owned: Boolean, val ready: Boolean) {
+    enum class Source { NONE, STEAM, IMPORT }
+
+    enum class ImportResult { UPDATED, UNCHANGED, NOT_OWNED, INVALID, FAILED }
+
+    data class State(val owned: Boolean, val ready: Boolean, val source: Source = Source.NONE) {
         companion object {
-            val NONE = State(owned = false, ready = false)
+            val NONE = State(owned = false, ready = false, source = Source.NONE)
         }
     }
 
@@ -20,13 +25,16 @@ object Lossless {
     private const val KEY_OWNED = "owned"
     private const val KEY_ID = "id"
     private const val KEY_SOURCE = "source"
-    private const val SOURCE_STEAM = "STEAM"
     private const val KEY_STEAM_STAMP = "steamStamp"
     private const val STEAM_MANIFEST = "steamapps/appmanifest_993090.acf"
     private const val STEAM_DLL = "steamapps/common/Lossless Scaling/Lossless.dll"
     private const val UNCHANGED = -1
 
-    fun state(context: Context) = State(owned(context), cacheFile(context)?.isFile == true)
+    fun state(context: Context): State {
+        val ready = cacheFile(context)?.isFile == true
+        val source = if (ready) source(context) else Source.NONE
+        return State(owned(context), ready, source)
+    }
 
     fun owned(context: Context): Boolean {
         if (prefs(context).getBoolean(KEY_OWNED, false)) return true
@@ -35,24 +43,21 @@ object Lossless {
         return true
     }
 
-    fun cacheFile(context: Context): File? = steamCacheId(context)?.let { cacheFor(context, it) }
+    fun cacheFile(context: Context): File? = prefs(context).getString(KEY_ID, null)?.let { cacheFor(context, it) }
 
-    private fun steamCacheId(context: Context): String? = prefs(context).let {
-        if (it.getString(KEY_SOURCE, null) == SOURCE_STEAM) it.getString(KEY_ID, null) else null
-    }
+    private fun source(context: Context): Source =
+        runCatching { Source.valueOf(prefs(context).getString(KEY_SOURCE, null).orEmpty()) }
+            .getOrDefault(Source.NONE)
 
     @Synchronized
     fun sync(context: Context): Int {
         val settings = prefs(context)
-        if (steamCacheId(context) == null && settings.contains(KEY_ID)) {
-            settings.edit().remove(KEY_ID).remove(KEY_SOURCE).remove(KEY_STEAM_STAMP).apply()
-        }
         val steam = steamDll(context)
         if (steam != null) {
             markOwned(context)
             val stamp = "${steam.length()}:${steam.lastModified()}"
             if (stamp != settings.getString(KEY_STEAM_STAMP, null)) {
-                val status = adoptSteamDll(context, steam)
+                val status = adopt(context, steam, Source.STEAM)
                 if (status != LsfgNative.STATUS_OK && status != UNCHANGED) {
                     Log.w(TAG, "Steam copy $steam not taken: ${statusName(status)}")
                 }
@@ -62,6 +67,27 @@ object Lossless {
         return ensureBuilt(context)
     }
 
+    @Synchronized
+    fun import(context: Context, dll: File): ImportResult {
+        return when (adopt(context, dll, Source.IMPORT)) {
+            UNCHANGED -> ImportResult.UNCHANGED
+            LsfgNative.STATUS_OK -> ImportResult.UPDATED
+            LsfgNative.STATUS_UNREADABLE_FILE, LsfgNative.STATUS_NOT_PORTABLE_EXECUTABLE,
+            LsfgNative.STATUS_MISSING_SHADERS -> ImportResult.INVALID
+            else -> ImportResult.FAILED
+        }
+    }
+
+    fun message(context: Context, result: ImportResult): String = context.getString(
+        when (result) {
+            ImportResult.UPDATED -> R.string.lsfg_imported
+            ImportResult.UNCHANGED -> R.string.lsfg_import_unchanged
+            ImportResult.NOT_OWNED -> R.string.lsfg_import_not_owned
+            ImportResult.INVALID -> R.string.lsfg_import_invalid
+            ImportResult.FAILED -> R.string.lsfg_import_failed
+        },
+    )
+
     private fun ensureBuilt(context: Context): Int {
         val cache = cacheFile(context) ?: return LsfgNative.STATUS_NOT_INSTALLED
         if (usable(cache)) return LsfgNative.STATUS_OK
@@ -70,11 +96,11 @@ object Lossless {
         return build(dll, cache)
     }
 
-    private fun adoptSteamDll(context: Context, source: File): Int {
+    private fun adopt(context: Context, source: File, from: Source): Int {
         val staged = File(dir(context).apply { mkdirs() }, "Lossless.dll.staged")
         try {
             val id = copyHashing(source, staged)
-            if (id == steamCacheId(context) && usable(cacheFor(context, id))) return UNCHANGED
+            if (id == prefs(context).getString(KEY_ID, null) && usable(cacheFor(context, id))) return UNCHANGED
             val cache = cacheFor(context, id)
             var status = LsfgNative.nativeValidateDll(staged.path)
             if (status == LsfgNative.STATUS_OK) status = build(staged, cache)
@@ -86,9 +112,9 @@ object Lossless {
                 cache.delete()
                 return LsfgNative.STATUS_CACHE_UNUSABLE
             }
-            prefs(context).edit().putString(KEY_ID, id).putString(KEY_SOURCE, SOURCE_STEAM).apply()
+            prefs(context).edit().putString(KEY_ID, id).putString(KEY_SOURCE, from.name).apply()
             removeStale(context, id)
-            Log.i(TAG, "Steam Lossless.dll from $source ready as $id")
+            Log.i(TAG, "Lossless.dll from $source ($from) ready as $id")
             return LsfgNative.STATUS_OK
         } catch (e: java.io.IOException) {
             Log.w(TAG, "could not copy $source", e)

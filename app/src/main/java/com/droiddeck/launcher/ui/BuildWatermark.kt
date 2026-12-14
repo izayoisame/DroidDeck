@@ -35,10 +35,10 @@ object BuildWatermark {
         title: String = BuildConfig.PR_TITLE,
         branch: String = BuildConfig.BUILD_BRANCH,
     ): List<String>? {
-        if (ci && pr <= 0) return null
+        if (pr <= 0) return null
         val hash = commit.take(7).ifEmpty { "unknown" }
-        val head = if (pr > 0) "PR-$pr | $hash" else "LOCAL | $hash"
-        val detail = (if (pr > 0) title else branch).trim()
+        val head = "PR-$pr | $hash"
+        val detail = title.trim()
         return if (detail.isEmpty()) listOf(head) else listOf(head, truncate(detail))
     }
 

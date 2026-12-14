@@ -45,6 +45,7 @@ internal fun FrameGenMenu(
     mode: FrameGen.Mode,
     lossless: Lossless.State,
     onPick: (FrameGen.Mode) -> Unit,
+    onImportLossless: () -> Unit = {},
     gameProfileId: String? = null,
     hasGameOverride: Boolean = false,
     onResetGame: () -> Unit = {},
@@ -56,7 +57,12 @@ internal fun FrameGenMenu(
     val pickMode = onPick
     @Suppress("NAME_SHADOWING") val onPick: (FrameGen.Mode) -> Unit = { pickMode(it.copy(npu = mode.npu)) }
     val sessionEngineAnchor = remember { FocusRequester() }
-    val need = stringResource(R.string.lsfg_needs_steam)
+    val need = stringResource(R.string.lsfg_needs_install)
+    val usingLossless = when (lossless.source) {
+        Lossless.Source.STEAM -> stringResource(R.string.lsfg_using_steam)
+        Lossless.Source.IMPORT -> stringResource(R.string.lsfg_using_import)
+        Lossless.Source.NONE -> null
+    }
     val selectedEngine = mode.engine.takeIf { it != FrameGen.ENGINE_OFF }
     val offLabel = FrameGen.label(LocalContext.current, FrameGen.Mode.OFF)
     val colors = MaterialTheme.colorScheme
@@ -93,7 +99,7 @@ internal fun FrameGenMenu(
                 ) { Text(FrameGen.label(context, option)) }
             }
             if (selectedEngine == FrameGen.ENGINE_LSFG) LsfgNpuRow(mode, pickMode, live = sessionHost != null)
-            if (selectedEngine == FrameGen.ENGINE_LSFG && !lossless.ready) {
+            if (!lossless.ready) {
                 Text(
                     need,
                     color = colors.onSurfaceVariant,
@@ -111,6 +117,15 @@ internal fun FrameGenMenu(
                 ) {
                     Text(stringResource(R.string.comp_game_use_general) + if (hasGameOverride) "" else " ✓")
                 }
+            }
+            OutlinedButton(
+                onClick = onImportLossless,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    .testTag("framegen-import-lossless")
+                    .controllerConfirm(onClick = onImportLossless),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(stringResource(R.string.lsfg_import) + (usingLossless?.let { " · $it" } ?: ""))
             }
         }
         return
@@ -300,6 +315,17 @@ internal fun FrameGenMenu(
                 Text(if (sessionHost != null) stringResource(R.string.frame_gen_use_global)
                 else stringResource(R.string.comp_game_use_general) + if (hasGameOverride) "" else " ✓")
             }
+        }
+
+        OutlinedButton(
+            onClick = onImportLossless,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                .testTag("framegen-import-lossless")
+                .controllerConfirm(onClick = onImportLossless)
+                .frameGenFocus(sessionHost),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Text(stringResource(R.string.lsfg_import) + (usingLossless?.let { " · $it" } ?: ""))
         }
     }
 }

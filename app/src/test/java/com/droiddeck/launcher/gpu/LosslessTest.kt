@@ -40,19 +40,17 @@ class LosslessTest {
         assertTrue(Lossless.owned(context))
     }
 
-    @Test fun anOldManualImportCannotBeUsedOrRebuiltEvenWhenOwned() {
+    @Test fun aManualImportCacheRemainsAvailableWithoutSteamOwnership() {
         val prefs = context.getSharedPreferences("lossless", Context.MODE_PRIVATE)
-        prefs.edit().putBoolean("owned", true).putString("source", "IMPORT").putString("id", "legacy")
-            .putString("steamStamp", "old stamp").commit()
-        val dir = File(context.filesDir, "lsfg").apply { mkdirs() }
-        File(dir, "Lossless.dll").writeText("legacy DLL")
-        File(dir, "shaders-legacy.cache").writeText("legacy cache")
+        prefs.edit().putString("source", "IMPORT").putString("id", "imported").commit()
+        val cache = File(File(context.filesDir, "lsfg").apply { mkdirs() }, "shaders-imported.cache")
+        cache.writeText("cache")
 
-        assertFalse(Lossless.state(context).ready)
-        assertNull(Lossless.cacheFile(context))
-        assertEquals(LsfgNative.STATUS_NOT_INSTALLED, Lossless.sync(context))
-        assertFalse(prefs.contains("steamStamp"))
-        assertTrue(Lossless.owned(context))
+        val state = Lossless.state(context)
+        assertFalse(state.owned)
+        assertTrue(state.ready)
+        assertEquals(Lossless.Source.IMPORT, state.source)
+        assertEquals(cache, Lossless.cacheFile(context))
     }
 
     @Test fun aPreviouslyPreparedSteamCacheRemainsAvailable() {
@@ -62,7 +60,9 @@ class LosslessTest {
         cache.writeText("cache")
 
         assertEquals(cache, Lossless.cacheFile(context))
-        assertTrue(Lossless.state(context).ready)
+        val state = Lossless.state(context)
+        assertTrue(state.ready)
+        assertEquals(Lossless.Source.STEAM, state.source)
     }
 
     @Test fun looseDllWithoutAnInstallManifestDoesNotCountAsASteamInstall() {

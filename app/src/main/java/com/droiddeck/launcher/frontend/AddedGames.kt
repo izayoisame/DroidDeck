@@ -79,6 +79,7 @@ object AddedGames {
             if (path.startsWith("${lib.path}/")) return "$LIBRARY/" + path.removePrefix("${lib.path}/")
         }
         val runtime = LinuxRuntime.rootDir(context).absolutePath
+        if (path == runtime) return "/"
         if (path.startsWith("$runtime/")) return "/" + path.removePrefix("$runtime/")
         val storage = android.os.Environment.getExternalStorageDirectory().absolutePath
         if (path.startsWith("$storage/")) return "/root/Storage/" + path.removePrefix("$storage/")

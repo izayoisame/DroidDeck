@@ -916,7 +916,7 @@ internal fun ReadinessCard(
 
 @Composable
 private fun FrameGenMenu(s: FrontEndState, a: FrontEndActions, host: MenuHost) {
-    FrameGenMenu(s.frameGen, s.lossless, a.onFrameGenPick, legacyButtons = true)
+    FrameGenMenu(s.frameGen, s.lossless, a.onFrameGenPick, a.onImportLossless, legacyButtons = true)
 }
 
 @Composable
@@ -979,6 +979,7 @@ internal fun LaunchSettings(s: FrontEndState, a: FrontEndActions, host: MenuHost
                     gameFrameGenOverride = true
                 }
             },
+            onImportLossless = a.onImportLossless,
             legacyButtons = true,
             gameProfileId = frameGenProfileKey,
             hasGameOverride = gameFrameGenOverride,
@@ -1132,12 +1133,15 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
     val noSteam = state.noSteam
     val fex = current?.let { runCatching { com.droiddeck.launcher.core.GameEnvironment.gameFexPreset(it, scope) }.getOrNull() }
     val sync = current?.let { runCatching { com.droiddeck.launcher.core.GameEnvironment.gameSync(it, scope) }.getOrNull() }
+    val sharedPrefix = current?.let { runCatching { com.droiddeck.launcher.core.GameEnvironment.gameSharedPrefix(it, scope) }.getOrNull() }
     val ready = current != null && !state.saving
     val launcher = game.library == com.droiddeck.launcher.frontend.Library.EPIC_LAUNCHER
+    val canSharePrefix = !launcher && scope !in com.droiddeck.launcher.core.GameEnvironment.PROTECTED_PREFIX_IDS
     fun save(change: (android.content.Context) -> com.droiddeck.launcher.core.GameEnvironment.Config?) = state.save(change)
     val key = GAME_SETTINGS_MENU
     val fexKey = "game-settings-fex"
     val syncKey = "game-settings-sync"
+    val prefixKey = "game-settings-prefix"
     val syncLabels = mapOf(
         com.droiddeck.launcher.session.SessionPrefs.SYNC_NTSYNC to stringResource(R.string.sync_backend_ntsync),
         com.droiddeck.launcher.session.SessionPrefs.SYNC_FSYNC to stringResource(R.string.sync_backend_fsync),
@@ -1146,6 +1150,14 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
     )
     val appSync = syncLabels[com.droiddeck.launcher.session.SessionPrefs.syncBackend(appContext)]
     val useDefault = stringResource(R.string.comp_game_use_general)
+    val sharedPrefixOnLabel = stringResource(R.string.game_shared_prefix_on)
+    val sharedPrefixOffLabel = stringResource(R.string.game_shared_prefix_off)
+    val defaultSharedPrefix = com.droiddeck.launcher.core.GameEnvironment.effectiveSharedPrefix(
+        com.droiddeck.launcher.core.GameEnvironment.Config(),
+        scope,
+        com.droiddeck.launcher.session.SessionPrefs.sharedPrefix(appContext),
+    )
+    val globalSharedPrefixLabel = if (defaultSharedPrefix) sharedPrefixOnLabel else sharedPrefixOffLabel
     val generalFex = com.droiddeck.launcher.core.FexPreset.byId(com.droiddeck.launcher.session.SessionPrefs.fexPreset(appContext))
     val custom = stringResource(R.string.comp_game_fex_custom)
     val customSync = stringResource(R.string.game_sync_custom)
@@ -1278,6 +1290,15 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
                     }
                 }
             }
+            if (canSharePrefix) MenuItem(
+                stringResource(R.string.game_shared_prefix_title), checked = false, enabled = ready,
+                detail = when (sharedPrefix) {
+                    null -> "$useDefault · $globalSharedPrefixLabel"
+                    true -> sharedPrefixOnLabel
+                    false -> sharedPrefixOffLabel
+                },
+                trailing = { Text("›", fontSize = 16.sp, color = colors.onSurfaceVariant) },
+            ) { host.open = prefixKey }
         }
         MenuItem(stringResource(R.string.game_settings_default), checked = false, enabled = ready,
             detail = stringResource(R.string.game_settings_default_detail)) {
@@ -1393,6 +1414,20 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
                 host.open = key
                 save { com.droiddeck.launcher.session.GameEnvironmentStore.setGameSync(it, scope, option) }
             }
+        }
+    }
+    if (canSharePrefix) AnchoredMenu(host.open == prefixKey, onDismiss = { if (host.open == prefixKey) host.open = null }, title = stringResource(R.string.game_shared_prefix_title)) { first ->
+        MenuItem(useDefault, checked = sharedPrefix == null, enabled = ready, detail = globalSharedPrefixLabel, focusRequester = first) {
+            host.open = key
+            save { com.droiddeck.launcher.session.GameEnvironmentStore.setGameSharedPrefix(it, scope, null) }
+        }
+        MenuItem(sharedPrefixOnLabel, checked = sharedPrefix == true, enabled = ready, detail = stringResource(R.string.game_shared_prefix_on_detail)) {
+            host.open = key
+            save { com.droiddeck.launcher.session.GameEnvironmentStore.setGameSharedPrefix(it, scope, true) }
+        }
+        MenuItem(sharedPrefixOffLabel, checked = sharedPrefix == false, enabled = ready, detail = stringResource(R.string.game_shared_prefix_off_detail)) {
+            host.open = key
+            save { com.droiddeck.launcher.session.GameEnvironmentStore.setGameSharedPrefix(it, scope, false) }
         }
     }
 }
