@@ -216,10 +216,11 @@ private fun Performance() = PreviewHost {
             syncFallback = false, fsyncFirst = false, gamescopeRealtime = false, gpuClockPin = false,
             steamUiLite = com.droiddeck.launcher.session.SessionPrefs.STEAM_UI_AUTO,
             steamDownloadPause = com.droiddeck.launcher.session.SessionPrefs.STEAM_UI_AUTO,
-            nativeDesktopAvailable = false, desktopAsUser = false, cursorComposite = false, guestHostname = "droiddeck", phantomWarning = null,
+            nativeDesktopAvailable = false, desktopAsUser = false, rootDirectStorage = false, rootDirectStorageChecking = false, sharedPrefix = false,
+            cursorComposite = false, guestHostname = "droiddeck", phantomWarning = null,
             onClientOverride = {}, onPaceCores = {}, onTuSysmem = {}, onZinkLazy = {}, onGlThread = {}, onNoGlError = {}, onNoXalia = {},
             onFastSync = {}, onSyncFallback = {}, onFsyncFirst = {}, onGamescopeRealtime = {}, onGpuClockPin = {}, onSteamUiLite = {},
-            onSteamDownloadPause = {}, onDesktopAsUser = {}, onCursorComposite = {}, onGuestHostname = {}, onClientCore = { _, _ -> },
+            onSteamDownloadPause = {}, onDesktopAsUser = {}, onRootDirectStorage = {}, onSharedPrefix = {}, onCursorComposite = {}, onGuestHostname = {}, onClientCore = { _, _ -> },
             onGameCore = { _, _ -> }, onDismiss = {}, embedded = true,
         )
     }

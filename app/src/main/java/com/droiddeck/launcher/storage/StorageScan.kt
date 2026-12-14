@@ -268,6 +268,7 @@ object StorageScan {
                         dir?.let { File(lib.root, "steamapps/common/$it") },
                         dir?.let { File(lib.data, "steamapps/common/$it") }.takeIf { !lib.internal },
                     ).filter { it.exists() }
+                    if (m.runtimeStub && dirs.isEmpty()) continue
                     val bytes = dirs.sumOf { walker.measure(it) }
                     val kind = SteamStorage.kind(m)
                     val (state, reason) = if (lib.x64) ToolState.REQUIRED to ToolReason.X64_CLIENT else when (kind) {

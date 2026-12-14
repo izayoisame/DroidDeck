@@ -2048,7 +2048,9 @@ class Helper:
                                  picked=COMPAT["picked_after"](current, completed))
                     COMPAT["write_json"](state_file, state)
             names = set(dict(current, **changes).values()) | {default}
-            if COMPAT["uses_valve_proton"](names) and not COMPAT["uses_valve_proton"](self.valve_names or ()):
+            uses_fex = COMPAT.get("uses_fex_tools")
+            if (COMPAT["uses_valve_proton"](names) and not COMPAT["uses_valve_proton"](self.valve_names or ())) or (
+                    uses_fex and uses_fex(names) and not uses_fex(self.valve_names or ())):
                 self.tools_checked = None
             self.valve_names = names
             # A failed mirror must not turn a mirrored Steam pick into a new request.
@@ -2080,6 +2082,11 @@ class Helper:
             COMPAT["write_json"](state_file, state)
             for app in set(self.unconfirmed) - refused:
                 del self.unconfirmed[app]
+            reconcile_stubs = COMPAT.get("reconcile_runtime_stubs")
+            if reconcile_stubs is not None:
+                _, restored = reconcile_stubs(self.steam_root, self.valve_names, unseed_only=True)
+                if restored:
+                    say("restored blocked runtime/Proton tool(s) for active selection: %s" % ", ".join(restored))
             return not retry
 
     def ensure_tools(self, refresh=False):
@@ -2090,8 +2097,11 @@ class Helper:
         if COMPAT["game_running"]():
             release_memory()
             return
-        needed = COMPAT["valve_proton_needed"](self.steam_root, None if refresh else self.valve_names)
-        for app, action in COMPAT["tool_downloads"](self.steam_root, needed):
+        names = None if refresh else self.valve_names
+        needed = COMPAT["valve_proton_needed"](self.steam_root, names)
+        fex_needed_fn = COMPAT.get("fex_tools_needed")
+        fex_needed = fex_needed_fn(self.steam_root, names) if fex_needed_fn else None
+        for app, action in COMPAT["tool_downloads"](self.steam_root, needed, fex_needed):
             if now - self.tools_asked.get(app, -TOOL_RETRY_SECONDS) < TOOL_RETRY_SECONDS:
                 continue
             self.tools_asked[app] = now
@@ -2100,7 +2110,7 @@ class Helper:
                 say("asked the client to %s %s" % (action, app))
             except Exception as e:
                 say("the client could not %s %s (%s)" % (action, app, e))
-                if action == "install":
+                if action == "install" and (fex_needed is None or fex_needed):
                     for asked in COMPAT["request_fex"](self.steam_root, self.fex_asked):
                         say("asked the client to install %s through steam://install" % asked)
 

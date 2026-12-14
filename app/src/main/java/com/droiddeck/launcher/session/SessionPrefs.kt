@@ -1139,6 +1139,13 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("valveProtonOnDemand", on).apply()
     }
 
+    /** Seed stub manifests for unused Steam Linux Runtimes, FEX, and Valve Proton when DroidDeck-Proton is installed. */
+    fun blockSteamRuntimeDownloads(context: Context): Boolean = prefs(context).getBoolean("blockSteamRuntimeDownloads", false)
+
+    fun setBlockSteamRuntimeDownloads(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("blockSteamRuntimeDownloads", on).apply()
+    }
+
     /** DroidDeck-Proton is the Proton placed before the client starts; Valve's ARM64 Proton waits for a title that needs it. */
     fun ownProtonFirst(context: Context): Boolean = valveProtonOnDemand(context) && !ProtonExtras.declined(context)
 
