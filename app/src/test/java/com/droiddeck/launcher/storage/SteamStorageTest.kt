@@ -32,7 +32,27 @@ class SteamStorageTest {
         assertEquals("Vampire Survivors", m.installDir)
         assertTrue(m.installed)
         assertEquals(1792072812L, m.lastPlayed)
+        assertFalse(m.runtimeStub)
         assertFalse(manifest(1, "x", flags = 1026).installed)
+    }
+
+    @Test fun readsRuntimeStubFlag() {
+        val stub = SteamStorage.parseManifest(
+            File("appmanifest_4628740.acf"),
+            """
+            "AppState"
+            {
+                "appid" "4628740"
+                "name" "Proton 11.0 (ARM64)"
+                "StateFlags" "4"
+                "installdir" "Proton 11.0 (ARM64)"
+                "AutoUpdateBehavior" "1"
+                "DroidDeckRuntimeStub" "1"
+            }
+            """.trimIndent(),
+        )!!
+        assertTrue(stub.installed)
+        assertTrue(stub.runtimeStub)
     }
 
     @Test fun rejectsInstallDirsThatEscapeCommon() {

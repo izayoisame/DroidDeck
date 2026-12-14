@@ -31,11 +31,12 @@ object SteamStorage {
     private val MAPPING = Regex("\"(\\d+)\"\\s*\\{\\s*\"name\"\\s*\"([^\"]*)\"")
     private val COMPAT_NAME = Regex("\"compat_tools\"\\s*\\{\\s*\"([^\"]+)\"")
     private val VDF_TOKEN = Regex("\"((?:\\\\.|[^\"\\\\])*)\"|[{}]|//[^\n]*")
+    private val RUNTIME_STUB = Regex("^\\s*\"DroidDeckRuntimeStub\"\\s+\"1\"", RegexOption.MULTILINE)
     private val SHADER_CACHE_OFF = listOf("InstallConfigStore", "Software", "Valve", "Steam", "ShaderCacheManager", "DisableShaderCache")
 
     data class Manifest(
         val file: File, val appId: Int, val name: String, val installDir: String?,
-        val installed: Boolean, val lastPlayed: Long,
+        val installed: Boolean, val lastPlayed: Long, val runtimeStub: Boolean = false,
     )
 
     fun parseManifest(file: File, text: String): Manifest? {
@@ -47,6 +48,7 @@ object SteamStorage {
             file, id, NAME.find(text)?.groupValues?.get(1)?.trim().orEmpty(), dir,
             (STATE.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0) and 4 != 0,
             LAST_PLAYED.find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 0L,
+            RUNTIME_STUB.containsMatchIn(text),
         )
     }
 

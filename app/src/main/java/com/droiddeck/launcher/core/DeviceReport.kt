@@ -307,6 +307,7 @@ object DeviceReport {
         k("Avoid notch", SessionPrefs.avoidNotch(context))
         k("Return to launcher after a game", SessionPrefs.returnAfterGame(context))
         k("Valve Proton only when needed", SessionPrefs.valveProtonOnDemand(context))
+        k("Block Steam Linux Runtime & Valve Proton downloads", SessionPrefs.blockSteamRuntimeDownloads(context))
         k("Microphone", SessionPrefs.micEnabled(context))
         k("On-screen controls", SessionPrefs.oscMode(context))
         k("Touch mode", SessionPrefs.touchMode(context))

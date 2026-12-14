@@ -32,6 +32,35 @@ ARM64_TOOL_DEPENDENCIES = (("1826330", "Proton EasyAntiCheat Runtime"),
 # "0" = the app's "Valve Proton only when needed": Valve's ARM64 Proton is fetched only for a title or
 # default set to a tool built from it, or while no own Proton build is installed.
 VALVE_PROTON_ENV = "DD_VALVE_PROTON"
+# "1" = only queue FEX / SLR 3.0 / SLR 4.0 downloads when a title or marker asks for FEX/SLR.
+FEX_ON_DEMAND_ENV = "DD_FEX_ON_DEMAND"
+# "1" = opt-in blocker: seed stub manifests for unused Steam Linux Runtimes, FEX, and Valve Proton
+# while DroidDeck-Proton is installed so Steam does not auto-download them.
+BLOCK_STEAM_RUNTIMES_ENV = "DD_BLOCK_STEAM_RUNTIMES"
+RUNTIME_STUB_KEY = "DroidDeckRuntimeStub"
+RUNTIME_STUB_STATE = "runtime-stubs.json"
+PROTON_11_ARM64_APPID = "4628740"
+SLR4_ARM64_APPID = "4185400"
+SLR2_APPID = "1391110"
+SLR1_APPID = "1070560"
+BLOCKABLE_RUNTIME_TOOLS = (
+    (SLR1_APPID, "Steam Linux Runtime 1.0 (scout)", "SteamLinuxRuntime", "slr"),
+    (SLR2_APPID, "Steam Linux Runtime 2.0 (soldier)", "SteamLinuxRuntime_soldier", "slr"),
+    (SNIPER_APPID, "Steam Linux Runtime 3.0 (sniper)", "SteamLinuxRuntime_sniper", "fex"),
+    (SLR4_APPID, "Steam Linux Runtime 4.0", "SteamLinuxRuntime_4", "fex"),
+    (FEX_APPID, "FEX-Emu", "FEX-Emu", "fex"),
+    (SLR4_ARM64_APPID, "Steam Linux Runtime 4.0 (ARM64)", "SteamLinuxRuntime_4-arm64", "valve_proton"),
+    (PROTON_ARM64_APPID, "Proton Experimental (ARM64)", "Proton Experimental (ARM64)", "valve_proton"),
+    (PROTON_11_ARM64_APPID, "Proton 11.0 (ARM64)", "Proton 11.0 (ARM64)", "valve_proton"),
+    ("4628710", "Proton 11.0", "Proton 11.0", "valve_proton"),
+    ("4690330", "Proton 11.0 (Hotfix)", "Proton 11.0 (Hotfix)", "valve_proton"),
+    ("1493710", "Proton - Experimental", "Proton - Experimental", "valve_proton"),
+    ("2180100", "Proton Hotfix", "Proton Hotfix", "valve_proton"),
+    ("3658110", "Proton 10.0", "Proton 10.0", "valve_proton"),
+    ("2805730", "Proton 9.0", "Proton 9.0", "valve_proton"),
+    ("2348590", "Proton 8.0", "Proton 8.0", "valve_proton"),
+    ("1887720", "Proton 7.0", "Proton 7.0", "valve_proton"),
+)
 # Linux builds that bundle an arm64 binary their launcher starts; Steamworks offers no arm64
 # launch-option architecture, so appinfo cannot say so (#1774).
 FEX_DEFAULT_APPS = frozenset({"4385780"})
@@ -1013,6 +1042,12 @@ def appinfo_entries(path, wanted=None):
         configuration = deck.get("configuration") if isinstance(deck, dict) else None
         recommended = configuration.get("recommended_runtime", "") if isinstance(configuration, dict) else ""
         config = info.get("config") if isinstance(info.get("config"), dict) else {}
+        depots = info.get("depots") if isinstance(info.get("depots"), dict) else {}
+        branches = depots.get("branches") if isinstance(depots.get("branches"), dict) else {}
+        public = branches.get("public") if isinstance(branches.get("public"), dict) else {}
+        buildid = str(public.get("buildid", ""))
+        if not buildid.isdigit():
+            buildid = ""
         entry = {
             "name": str(common.get("name", "")),
             "installdir": str(config.get("installdir", "")),
@@ -1020,6 +1055,7 @@ def appinfo_entries(path, wanted=None):
             "osarch": str(common.get("osarch", "")).lower(),
             "type": str(common.get("type", "")).lower(),
             "recommended": str(recommended),
+            "buildid": buildid,
             "launch": launch_programs(info.get("config")),
             "launch_options": launch_options(info.get("config")),
         }
@@ -1082,11 +1118,26 @@ def native_targets(steam_root, apps):
     return targets
 
 
-def manifest_text(appid, name, installdir, bare=False):
+def manifest_text(appid, name, installdir, bare=False, buildid="", stub_marker=False):
     title = name.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", " ")
-    text = ('"AppState"\n{\n' + f'    "appid" "{appid}"\n    "Universe" "1"\n    "name" "{title}"\n'
-            + f'    "StateFlags" "4"\n    "installdir" "{installdir}"\n' + '}\n')
-    return text[:-2] + '    "AutoUpdateBehavior" "1"\n}\n' if bare else text
+    directory = installdir.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", " ")
+    lines = [
+        '"AppState"',
+        '{',
+        f'    "appid" "{appid}"',
+        '    "Universe" "1"',
+        f'    "name" "{title}"',
+        '    "StateFlags" "4"',
+        f'    "installdir" "{directory}"',
+    ]
+    if buildid:
+        lines.append(f'    "buildid" "{buildid}"')
+    if bare:
+        lines.append('    "AutoUpdateBehavior" "1"')
+    if stub_marker:
+        lines.append(f'    "{RUNTIME_STUB_KEY}" "1"')
+    lines.append('}')
+    return "\n".join(lines) + "\n"
 
 
 def manifest_paths(steam_root, app):
@@ -1113,8 +1164,65 @@ def manifest_number(tokens, key):
     return 0
 
 
+def manifest_string(tokens, key):
+    quoted = '"%s"' % key.lower()
+    for i in range(len(tokens) - 1):
+        if tokens[i].lower() == quoted and tokens[i + 1] != "{":
+            return tokens[i + 1].strip('"')
+    return ""
+
+
 def manifest_flags(tokens):
     return manifest_number(tokens, "StateFlags")
+
+
+def is_runtime_stub_tokens(tokens):
+    return manifest_string(tokens, RUNTIME_STUB_KEY) == "1"
+
+
+def is_runtime_stub_file(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return is_runtime_stub_tokens(tokenize(f.read()))
+    except OSError:
+        return False
+
+
+def has_installed_depots(tokens):
+    block = find_block(tokens, ["AppState", "InstalledDepots"])
+    if block is None:
+        return False
+    return block_end(tokens, block) > block + 1
+
+
+def dir_has_files(path):
+    try:
+        with os.scandir(path) as entries:
+            for entry in entries:
+                if entry.name not in (".", ".."):
+                    return True
+    except OSError:
+        pass
+    return False
+
+
+def is_real_tool_install(path, tokens=None):
+    if tokens is None:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                tokens = tokenize(f.read())
+        except OSError:
+            return False
+    if not (manifest_flags(tokens) & FULLY_INSTALLED):
+        return False
+    if manifest_number(tokens, "SizeOnDisk") > 0 or has_installed_depots(tokens):
+        return True
+    installdir = manifest_string(tokens, "installdir")
+    if installdir:
+        common = os.path.join(os.path.dirname(path), "common", installdir)
+        if dir_has_files(common):
+            return True
+    return False
 
 
 def installed_manifest(path):
@@ -1123,6 +1231,52 @@ def installed_manifest(path):
             return bool(manifest_flags(tokenize(f.read())) & FULLY_INSTALLED)
     except OSError:
         return False
+
+
+def write_manifest_atomic(path, text, replace_existing):
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
+                                         dir=os.path.dirname(path),
+                                         prefix=".appmanifest_", delete=False) as f:
+            temporary = f.name
+            f.write(text)
+        if replace_existing:
+            os.replace(temporary, path)
+        else:
+            os.link(temporary, path)
+        return True
+    except OSError:
+        return False
+    finally:
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+
+
+def clean_partial_download(steamapps, app):
+    for sub in (os.path.join(steamapps, "downloading", app), os.path.join(steamapps, "temp", app)):
+        try:
+            if os.path.isdir(sub) and not os.path.islink(sub):
+                shutil.rmtree(sub)
+            elif os.path.lexists(sub):
+                os.unlink(sub)
+        except OSError:
+            pass
+    downloading = os.path.join(steamapps, "downloading")
+    prefix = "state_%s_" % app
+    try:
+        names = os.listdir(downloading)
+    except OSError:
+        return
+    for name in names:
+        if name.startswith(prefix) and name.endswith(".patch"):
+            try:
+                os.unlink(os.path.join(downloading, name))
+            except OSError:
+                pass
 
 
 def seed_unavailable_arm64_tools(steam_root):
@@ -1172,40 +1326,254 @@ def valve_proton_on_demand():
     return os.environ.get(VALVE_PROTON_ENV) == "0"
 
 
+def fex_tools_on_demand():
+    return (os.environ.get(FEX_ON_DEMAND_ENV) == "1"
+            or os.environ.get(BLOCK_STEAM_RUNTIMES_ENV) == "1")
+
+
+def block_steam_runtimes_enabled():
+    return os.environ.get(BLOCK_STEAM_RUNTIMES_ENV) == "1"
+
+
 def uses_valve_proton(names):
     return any(name == TOOL or VALVE_DEPOTS.get(name) == SOURCES[0] for name in names if name)
 
 
+def uses_any_valve_proton(names):
+    for name in names:
+        if not name:
+            continue
+        low = name.lower()
+        if name in (TOOL, TOOL_11) or name in VALVE_DEPOTS or low in VALVE_DEPOTS:
+            return True
+        if low.startswith("proton") and not low.startswith("proton-ge"):
+            return True
+    return False
+
+
+def uses_fex_tools(names):
+    for name in names:
+        if not name:
+            continue
+        low = name.lower()
+        if low in (FEX_TOOL, "fex") or low.startswith("steamlinuxruntime"):
+            return True
+    return False
+
+
+def uses_steam_linux_runtime(names):
+    return any(name and name.lower().startswith("steamlinuxruntime") for name in names)
+
+
+def configured_tool_names(steam_root, directory=None):
+    names = set((read_config_mapping(os.path.join(steam_root, "config", "config.vdf")) or {}).values())
+    names.add(read_json(state_path("state.json", directory)).get("default"))
+    return {name for name in names if name}
+
+
 def valve_proton_needed(steam_root, names=None):
-    if not valve_proton_on_demand():
+    if not valve_proton_on_demand() and not block_steam_runtimes_enabled():
         return True
     if not own_builds(tool_catalog(steam_root)):
         return True
     if names is None:
-        names = set((read_config_mapping(os.path.join(steam_root, "config", "config.vdf")) or {}).values())
-        names.add(read_json(state_path("state.json")).get("default"))
+        names = configured_tool_names(steam_root)
     return uses_valve_proton(names)
 
 
-def tool_downloads(steam_root, valve_needed=None):
+def fex_tools_needed(steam_root, names=None):
+    if not fex_tools_on_demand():
+        return True
+    if os.path.isfile(fex_wanted_marker()):
+        return True
+    if names is None:
+        names = configured_tool_names(steam_root)
+    return uses_fex_tools(names)
+
+
+def tool_downloads(steam_root, valve_needed=None, fex_needed=None):
     wanted = []
     for app in REQUIRED_TOOLS:
         tokens = app_manifest(steam_root, app)
+        if app == PROTON_ARM64_APPID:
+            needed = valve_proton_needed(steam_root) if valve_needed is None else valve_needed
+            if tokens is None:
+                if not needed:
+                    continue
+                wanted.append((app, "install"))
+            elif not is_runtime_stub_tokens(tokens) and (
+                    not manifest_flags(tokens) & FULLY_INSTALLED or manifest_flags(tokens) & UPDATE_REQUIRED):
+                if not (block_steam_runtimes_enabled() and not needed):
+                    wanted.append((app, "update"))
+            continue
+        if app in FEX_DEPENDENCIES:
+            needed = fex_tools_needed(steam_root) if fex_needed is None else fex_needed
+            if tokens is None:
+                if not needed:
+                    continue
+                wanted.append((app, "install"))
+            elif not is_runtime_stub_tokens(tokens) and (
+                    not manifest_flags(tokens) & FULLY_INSTALLED or manifest_flags(tokens) & UPDATE_REQUIRED):
+                if not (block_steam_runtimes_enabled() and not needed):
+                    wanted.append((app, "update"))
+            continue
         if tokens is None:
-            if app == PROTON_ARM64_APPID and not (
-                    valve_proton_needed(steam_root) if valve_needed is None else valve_needed):
-                continue
             wanted.append((app, "install"))
         elif not manifest_flags(tokens) & FULLY_INSTALLED or manifest_flags(tokens) & UPDATE_REQUIRED:
             wanted.append((app, "update"))
     return wanted
 
 
+def _remove_runtime_stub(steam_root, app, tracked_path):
+    removed = False
+    candidates = []
+    if tracked_path:
+        candidates.append(tracked_path)
+    for path in manifest_paths(steam_root, app):
+        if path not in candidates:
+            candidates.append(path)
+    for path in candidates:
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                tokens = tokenize(f.read())
+        except OSError:
+            continue
+        if is_real_tool_install(path, tokens):
+            continue
+        if path == tracked_path or is_runtime_stub_tokens(tokens):
+            try:
+                os.unlink(path)
+                removed = True
+            except OSError:
+                pass
+    return removed
+
+
+def reconcile_runtime_stubs(steam_root, names=None, unseed_only=False, directory=None, lock=True):
+    def run():
+        record_file = state_path(RUNTIME_STUB_STATE, directory)
+        data = read_json(record_file)
+        tracked = data.get("stubs") if isinstance(data.get("stubs"), dict) else {}
+        stubs = {str(k): str(v) for k, v in tracked.items() if isinstance(k, str) and isinstance(v, str)}
+        active = block_steam_runtimes_enabled() and bool(own_builds(tool_catalog(steam_root)))
+        seeded = []
+        removed = []
+
+        if not active:
+            all_apps = list(dict.fromkeys(list(stubs.keys()) + [app for app, _, _, _ in BLOCKABLE_RUNTIME_TOOLS]))
+            for app in all_apps:
+                tracked_path = stubs.pop(app, None)
+                if _remove_runtime_stub(steam_root, app, tracked_path):
+                    removed.append(app)
+            if stubs != tracked or (os.path.isfile(record_file) and not stubs):
+                write_json(record_file, {"stubs": stubs})
+            return seeded, removed
+
+        current_names = configured_tool_names(steam_root, directory) if names is None else {n for n in names if n}
+        needed_groups = set()
+        if uses_any_valve_proton(current_names):
+            needed_groups.add("valve_proton")
+        if os.path.isfile(fex_wanted_marker()) or uses_fex_tools(current_names):
+            needed_groups.add("fex")
+        if uses_steam_linux_runtime(current_names):
+            needed_groups.add("slr")
+
+        if unseed_only:
+            for app, _, _, group in BLOCKABLE_RUNTIME_TOOLS:
+                if group not in needed_groups:
+                    continue
+                tracked_path = stubs.pop(app, None)
+                if _remove_runtime_stub(steam_root, app, tracked_path):
+                    removed.append(app)
+            if stubs != tracked:
+                write_json(record_file, {"stubs": stubs})
+            return seeded, removed
+
+        entries = appinfo_entries(os.path.join(steam_root, "appcache", "appinfo.vdf"),
+                                  [app for app, _, _, _ in BLOCKABLE_RUNTIME_TOOLS])
+        steamapps = os.path.join(steam_root, "steamapps")
+        os.makedirs(steamapps, exist_ok=True)
+        for app, display, fallback_dir, group in BLOCKABLE_RUNTIME_TOOLS:
+            if group in needed_groups:
+                tracked_path = stubs.pop(app, None)
+                if _remove_runtime_stub(steam_root, app, tracked_path):
+                    removed.append(app)
+                continue
+            entry = entries.get(app)
+            if entry is not None and entry["type"] not in ("", "tool"):
+                continue
+            existing = [p for p in manifest_paths(steam_root, app) if os.path.isfile(p)]
+            tracked_path = stubs.get(app)
+            keep_real = False
+            replace_paths = []
+            for p in existing:
+                try:
+                    with open(p, encoding="utf-8", errors="replace") as f:
+                        tokens = tokenize(f.read())
+                except OSError:
+                    continue
+                if is_real_tool_install(p, tokens):
+                    keep_real = True
+                    break
+                flags = manifest_flags(tokens)
+                is_ours = (p == tracked_path) or is_runtime_stub_tokens(tokens)
+                if not is_ours and (flags & FULLY_INSTALLED) and not (flags & UPDATE_REQUIRED):
+                    keep_real = True
+                    break
+                replace_paths.append((p, tokens, is_ours))
+            if keep_real:
+                stubs.pop(app, None)
+                continue
+            name = (entry or {}).get("name") or display
+            installdir = (entry or {}).get("installdir") or fallback_dir or name
+            buildid = (entry or {}).get("buildid") or ""
+            desired = manifest_text(app, name, installdir, bare=True, buildid=buildid, stub_marker=True)
+            path = replace_paths[0][0] if replace_paths else os.path.join(steamapps, "appmanifest_%s.acf" % app)
+            already_same = False
+            if replace_paths and replace_paths[0][0] == path:
+                try:
+                    with open(path, encoding="utf-8", errors="replace") as f:
+                        already_same = (f.read() == desired)
+                except OSError:
+                    already_same = False
+            if not already_same:
+                if not write_manifest_atomic(path, desired, bool(replace_paths)):
+                    print("steam-compatibility: could not seed runtime stub for %s" % app)
+                    continue
+                for extra_path, _, _ in replace_paths[1:]:
+                    try:
+                        os.unlink(extra_path)
+                    except OSError:
+                        pass
+                for p, tokens, _ in replace_paths:
+                    flags = manifest_flags(tokens)
+                    if not (flags & FULLY_INSTALLED) or (flags & UPDATE_REQUIRED):
+                        clean_partial_download(os.path.dirname(p), app)
+                seeded.append(app)
+            stubs[app] = path
+
+        if stubs != tracked:
+            write_json(record_file, {"stubs": stubs})
+        return seeded, removed
+
+    if lock:
+        with locked(directory):
+            return run()
+    return run()
+
+
 def fex_missing(steam_root):
     missing = []
     for app in FEX_DEPENDENCIES:
-        if not any(os.path.isfile(os.path.join(library, "steamapps", "appmanifest_%s.acf" % app))
-                   for library in libraries(steam_root)):
+        found = False
+        for library in libraries(steam_root):
+            path = os.path.join(library, "steamapps", "appmanifest_%s.acf" % app)
+            if os.path.isfile(path) and not is_runtime_stub_file(path):
+                found = True
+                break
+        if not found:
             missing.append(app)
     return missing
 
@@ -1237,6 +1605,7 @@ def request_fex(steam_root, asked):
     if not os.access(client, os.X_OK) or any(app in asked for app in missing):
         return []
     for app in missing:
+        _remove_runtime_stub(steam_root, app, None)
         asked.add(app)
         requested = request_app(steam_root, app)
         if requested:
@@ -1979,6 +2348,11 @@ def main():
         seeded = seed_unavailable_arm64_tools(steam_root)
         if seeded:
             print("steam-compatibility: marked unavailable ARM64 tool(s) installed: %s" % ", ".join(seeded))
+        stub_seeded, stub_removed = reconcile_runtime_stubs(steam_root)
+        if stub_seeded:
+            print("steam-compatibility: blocked Steam runtime/Proton tool(s): %s" % ", ".join(stub_seeded))
+        if stub_removed:
+            print("steam-compatibility: restored Steam runtime/Proton tool(s): %s" % ", ".join(stub_removed))
         return
     if "--x64" in sys.argv[2:]:
         x64_repoint(steam_root, os.environ.get("DD_COMPAT_TOOL"), "--live" in sys.argv[2:])
