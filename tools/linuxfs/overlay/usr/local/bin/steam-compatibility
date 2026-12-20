@@ -33,8 +33,8 @@ FEX_DEPENDENCIES = (FEX_APPID, SNIPER_APPID, SLR4_APPID)
 REQUIRED_TOOLS = (PROTON_ARM64_APPID,) + FEX_DEPENDENCIES
 ARM64_TOOL_DEPENDENCIES = (("1826330", "Proton EasyAntiCheat Runtime"),
                            ("1070560", "Steam Linux Runtime 1.0 (scout)"))
-# "0" = the app's "Valve Proton only when needed": Valve's ARM64 Proton is fetched only for a title or
-# default set to a tool built from it, or while no own Proton build is installed.
+# "0" = on demand: Valve's ARM64 Proton is fetched only for a title or default set to a tool built from
+# it, or while no own Proton build is installed.
 VALVE_PROTON_ENV = "DD_VALVE_PROTON"
 # "1" = only queue FEX / SLR 3.0 / SLR 4.0 downloads when a title or marker asks for FEX/SLR.
 FEX_ON_DEMAND_ENV = "DD_FEX_ON_DEMAND"

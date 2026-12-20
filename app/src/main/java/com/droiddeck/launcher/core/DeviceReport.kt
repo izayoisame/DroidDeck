@@ -325,7 +325,6 @@ object DeviceReport {
         k("Keep Steam downloads running", active?.takeIf { mode == SessionService.MODE_STEAM }?.keepDownloads
             ?: SessionPrefs.steamDownloadsInBackground(context))
         k("Return to launcher after a game", SessionPrefs.returnAfterGame(context))
-        k("Valve Proton only when needed", SessionPrefs.valveProtonOnDemand(context))
         k("Block Steam Linux Runtime & Valve Proton downloads", SessionPrefs.blockSteamRuntimeDownloads(context))
         k("Microphone", SessionPrefs.micEnabled(context))
         k("On-screen controls", SessionPrefs.oscMode(context))
