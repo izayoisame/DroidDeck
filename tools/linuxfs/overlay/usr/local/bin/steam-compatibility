@@ -1185,7 +1185,7 @@ def adopt_extras(tools):
     return adopted
 
 
-NOT_GAMES = frozenset((
+NOT_GAMES = frozenset({
     "228980",
     "1070560",
     "1391110",
@@ -1196,7 +1196,7 @@ NOT_GAMES = frozenset((
     "4185400",
     "4427310",
     "4628740",
-))
+} | {app for app, _, _, _ in BLOCKABLE_RUNTIME_TOOLS})
 
 
 def libraries(steam_root):
@@ -2105,10 +2105,37 @@ def uses_steam_linux_runtime(names):
     return any(name and name.lower().startswith("steamlinuxruntime") for name in names)
 
 
+def runtime_block_needed_names(steam_root, names=None, directory=None):
+    catalog = tool_catalog(steam_root)
+    owned = {TOOL, TOOL_11, FEX_TOOL} | {t["name"] for t in own_builds(catalog)}
+    wanted = {name for name in (names or ()) if isinstance(name, str) and name in owned}
+    state = read_json(state_path("state.json", directory))
+    auto = state.get("auto")
+    values = list(auto.values()) if isinstance(auto, dict) else []
+    for value in [state.get("default")] + values:
+        if isinstance(value, str) and value in owned:
+            wanted.add(value)
+    mapping = read_config_mapping(os.path.join(steam_root, "config", "config.vdf")) or {}
+    wanted.update(name for name in mapping.values() if name in owned)
+    def add_request(request):
+        if not isinstance(request, dict):
+            return
+        if request.get("valve") is True:
+            wanted.add(TOOL)
+            return
+        tool = requested_tool(request, catalog)
+        if tool:
+            wanted.add(tool)
+    add_request(read_json(state_path("request.json", directory)))
+    requests, _ = read_game_requests(directory)
+    for app, request in requests.items():
+        if request is not None and valid_game_request(app, request):
+            add_request(request)
+    return wanted
+
+
 def configured_tool_names(steam_root, directory=None):
-    names = set((read_config_mapping(os.path.join(steam_root, "config", "config.vdf")) or {}).values())
-    names.add(read_json(state_path("state.json", directory)).get("default"))
-    return {name for name in names if name}
+    return runtime_block_needed_names(steam_root, None, directory)
 
 
 def valve_proton_needed(steam_root, names=None):
@@ -2211,7 +2238,7 @@ def reconcile_runtime_stubs(steam_root, names=None, unseed_only=False, directory
                 write_json(record_file, {"stubs": stubs})
             return seeded, removed
 
-        current_names = configured_tool_names(steam_root, directory) if names is None else {n for n in names if n}
+        current_names = runtime_block_needed_names(steam_root, names, directory)
         needed_groups = set()
         if uses_any_valve_proton(current_names):
             needed_groups.add("valve_proton")
@@ -2270,7 +2297,12 @@ def reconcile_runtime_stubs(steam_root, names=None, unseed_only=False, directory
             installdir = (entry or {}).get("installdir") or fallback_dir or name
             buildid = (entry or {}).get("buildid") or ""
             desired = manifest_text(app, name, installdir, bare=True, buildid=buildid, stub_marker=True)
-            path = replace_paths[0][0] if replace_paths else os.path.join(steamapps, "appmanifest_%s.acf" % app)
+            if replace_paths:
+                path = replace_paths[0][0]
+            elif tracked_path and os.path.isdir(os.path.dirname(tracked_path)):
+                path = tracked_path
+            else:
+                path = os.path.join(steamapps, "appmanifest_%s.acf" % app)
             already_same = False
             if replace_paths and replace_paths[0][0] == path:
                 try:

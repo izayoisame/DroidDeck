@@ -476,6 +476,32 @@ class ReconcileTest(unittest.TestCase):
             state = self.reconcile(page)
         self.assertEqual(page.mapping["3723230429"], "droiddeck-fex")
         self.assertEqual(state["linux"], ["3723230429"])
+    def test_runtime_block_is_rearmed_live_and_ignores_steam_recommendations(self):
+        build = "DroidDeck-Proton 11-14.1"
+        tool_dir = self.steam / "compatibilitytools.d" / build
+        tool_dir.mkdir(parents=True)
+        (tool_dir / COMPAT["EXTRA_WRAPPER"]).write_text("")
+        (tool_dir / "compatibilitytool.vdf").write_text(
+            '"compatibilitytools" { "compat_tools" { "%s" { "install_path" "." } } }' % build)
+        page = FakePage({"0": build, "10": build, "11": "steamlinuxruntime_sniper"}, [build, TOOL, TOOL_11])
+        env = {
+            "DD_VALVE_PROTON": "0", "DD_FEX_ON_DEMAND": "1", "DD_BLOCK_STEAM_RUNTIMES": "1",
+        }
+        with mock.patch.dict(os.environ, env, clear=False):
+            state = self.reconcile(page)
+            self.assertEqual(state["default"], build)
+            stub = self.steam / "steamapps/appmanifest_4185400.acf"
+            self.assertTrue(stub.is_file())
+            self.assertTrue((self.steam / "steamapps/appmanifest_3127680.acf").is_file())
+
+            stub.unlink()
+            self.helper.runtime_block_checked = 0.0
+            self.helper.enforce_runtime_block()
+            self.assertTrue(stub.is_file())
+
+            stub.unlink()
+            self.reconcile(page)
+            self.assertTrue(stub.is_file())
 
     def test_an_app_the_client_refuses_is_dropped_instead_of_failing_the_sync(self):
         page = FakePage({"0": TOOL, "10": TOOL, "11": "proton_experimental"}, [TOOL, TOOL_11], refused={"1628350"})

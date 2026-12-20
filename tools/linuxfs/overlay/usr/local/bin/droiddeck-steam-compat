@@ -324,6 +324,7 @@ TOOLS_JS = r"""
 """
 TOOL_CHECK_SECONDS = 60
 TOOL_RETRY_SECONDS = 300
+RUNTIME_BLOCK_SECONDS = 5
 SWITCH_BINDING = "droiddeckSwitchToDesktop"
 SWITCH_JS = r"""
 (() => {
@@ -1409,6 +1410,7 @@ class Helper:
         self.tools_checked = None
         self.valve_names = None
         self.unconfirmed = {}
+        self.runtime_block_checked = 0.0
         self.vr_launch = None
         self.chooser = None
         self.controls_state = None
@@ -2048,6 +2050,9 @@ class Helper:
                                  picked=COMPAT["picked_after"](current, completed))
                     COMPAT["write_json"](state_file, state)
             names = set(dict(current, **changes).values()) | {default}
+            needed_names = COMPAT.get("runtime_block_needed_names")
+            if needed_names is not None:
+                names = needed_names(self.steam_root, names)
             uses_fex = COMPAT.get("uses_fex_tools")
             if (COMPAT["uses_valve_proton"](names) and not COMPAT["uses_valve_proton"](self.valve_names or ())) or (
                     uses_fex and uses_fex(names) and not uses_fex(self.valve_names or ())):
@@ -2082,12 +2087,27 @@ class Helper:
             COMPAT["write_json"](state_file, state)
             for app in set(self.unconfirmed) - refused:
                 del self.unconfirmed[app]
-            reconcile_stubs = COMPAT.get("reconcile_runtime_stubs")
-            if reconcile_stubs is not None:
-                _, restored = reconcile_stubs(self.steam_root, self.valve_names, unseed_only=True)
-                if restored:
-                    say("restored blocked runtime/Proton tool(s) for active selection: %s" % ", ".join(restored))
-            return not retry
+            result = not retry
+        self.runtime_block_checked = time.monotonic()
+        self.apply_runtime_block(lock=False)
+        return result
+
+    def apply_runtime_block(self, lock=True):
+        reconcile_stubs = COMPAT.get("reconcile_runtime_stubs")
+        if reconcile_stubs is None:
+            return
+        seeded, removed = reconcile_stubs(self.steam_root, self.valve_names, lock=lock)
+        if seeded:
+            say("re-armed blocked Steam runtime/Proton tool(s): %s" % ", ".join(seeded))
+        if removed:
+            say("restored blocked runtime/Proton tool(s) for active selection: %s" % ", ".join(removed))
+
+    def enforce_runtime_block(self):
+        now = time.monotonic()
+        if now - self.runtime_block_checked < RUNTIME_BLOCK_SECONDS:
+            return
+        self.runtime_block_checked = now
+        self.apply_runtime_block()
 
     def ensure_tools(self, refresh=False):
         now = time.monotonic()
@@ -2203,6 +2223,7 @@ class Helper:
                     delay = min(30, delay * 2)
                 else:
                     retry_at, delay = 0, 1
+            self.enforce_runtime_block()
             self.ensure_tools(refresh=retry)
 
 
