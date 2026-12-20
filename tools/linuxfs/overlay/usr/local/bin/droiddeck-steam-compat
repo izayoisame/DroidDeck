@@ -1516,7 +1516,7 @@ class Helper:
                 state.pop("pending", None)
             COMPAT["write_json"](state_file, state)
         self.runtime_block_checked = time.monotonic()
-        self.apply_runtime_block(lock=False)
+        self.apply_runtime_block()
 
     def apply_runtime_block(self, lock=True):
         reconcile_stubs = COMPAT.get("reconcile_runtime_stubs")
