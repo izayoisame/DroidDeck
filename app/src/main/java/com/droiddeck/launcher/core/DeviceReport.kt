@@ -306,7 +306,6 @@ object DeviceReport {
         k("Stretch 16:9 to panel", SessionPrefs.stretch16x9(context))
         k("Avoid notch", SessionPrefs.avoidNotch(context))
         k("Return to launcher after a game", SessionPrefs.returnAfterGame(context))
-        k("Valve Proton only when needed", SessionPrefs.valveProtonOnDemand(context))
         k("Block Steam Linux Runtime & Valve Proton downloads", SessionPrefs.blockSteamRuntimeDownloads(context))
         k("Microphone", SessionPrefs.micEnabled(context))
         k("On-screen controls", SessionPrefs.oscMode(context))

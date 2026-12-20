@@ -1006,12 +1006,6 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("sessionSnapshots", on).apply()
     }
 
-    fun valveProtonOnDemand(context: Context): Boolean = prefs(context).getBoolean("valveProtonOnDemand", true)
-
-    fun setValveProtonOnDemand(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean("valveProtonOnDemand", on).apply()
-    }
-
     /** Seed stub manifests for unused Steam Linux Runtimes, FEX, and Valve Proton when DroidDeck-Proton is installed. */
     fun blockSteamRuntimeDownloads(context: Context): Boolean = prefs(context).getBoolean("blockSteamRuntimeDownloads", false)
 
@@ -1020,7 +1014,7 @@ object SessionPrefs {
     }
 
     /** DroidDeck-Proton is the Proton placed before the client starts; Valve's ARM64 Proton waits for a title that needs it. */
-    fun ownProtonFirst(context: Context): Boolean = valveProtonOnDemand(context) && !ProtonExtras.declined(context)
+    fun ownProtonFirst(context: Context): Boolean = !ProtonExtras.declined(context)
 
     fun setReturnAfterGame(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("returnAfterGame", on).apply()

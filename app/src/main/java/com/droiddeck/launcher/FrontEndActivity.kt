@@ -150,7 +150,6 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var glThread by mutableStateOf(true)
     private var noGlError by mutableStateOf(true)
     private var returnAfterGame by mutableStateOf(true)
-    private var valveProtonOnDemand by mutableStateOf(true)
     private var blockSteamRuntimeDownloads by mutableStateOf(false)
     private var shaderPrecache by mutableStateOf<Boolean?>(null)
     private var steamRepairQueued by mutableStateOf(false)
@@ -3044,7 +3043,6 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 steamClientArch = if (mode == SessionService.MODE_STEAM) steamClientArch else null,
                 returnAfterGame = if (mode == SessionService.MODE_STEAM) returnAfterGame else null,
                 shaderPrecache = if (mode == SessionService.MODE_STEAM) shaderPrecache else null,
-                valveProtonOnDemand = if (mode == SessionService.MODE_STEAM) valveProtonOnDemand else null,
                 blockSteamRuntimeDownloads = if (mode == SessionService.MODE_STEAM) blockSteamRuntimeDownloads else null,
                 steamRepairQueued = steamRepairQueued,
                 mangoapp = mangoapp,
@@ -3160,7 +3158,6 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 onMangoapp = { on -> SessionPrefs.setMangoapp(this, on); mangoapp = on },
                 onReturnAfterGame = { on -> SessionPrefs.setReturnAfterGame(this, on); returnAfterGame = on },
                 onShaderPrecache = { on -> SessionPrefs.setShaderPrecache(this, on); shaderPrecache = on },
-                onValveProtonOnDemand = { on -> SessionPrefs.setValveProtonOnDemand(this, on); valveProtonOnDemand = on },
                 onBlockSteamRuntimeDownloads = { on -> SessionPrefs.setBlockSteamRuntimeDownloads(this, on); blockSteamRuntimeDownloads = on },
                 onSteamController = { id -> SessionPrefs.setSteamController(this, id); steamController = id },
                 onStartupSession = { id ->
@@ -3491,7 +3488,6 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         steamRepairQueued = SteamRepair.queued(this)
         mangoapp = SessionPrefs.mangoapp(this)
         returnAfterGame = SessionPrefs.returnAfterGame(this)
-        valveProtonOnDemand = SessionPrefs.valveProtonOnDemand(this)
         blockSteamRuntimeDownloads = SessionPrefs.blockSteamRuntimeDownloads(this)
         loadShaderPrecache(mode)
         steamController = SessionPrefs.steamController(this)
