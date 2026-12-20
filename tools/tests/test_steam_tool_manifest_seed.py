@@ -1,3 +1,4 @@
+import json
 import runpy
 import tempfile
 import unittest
@@ -257,6 +258,44 @@ class RuntimeDownloadBlockerTest(unittest.TestCase):
         self.assertEqual(seeded, [])
         self.assertEqual(removed, [])
         self.assertFalse(self.manifest("4628740").exists())
+
+    def test_steam_recommended_config_does_not_release_runtime_block(self):
+        self.install_own_proton()
+        self.write_config({
+            "0": "DroidDeck-Proton-11-14.1",
+            "100": "proton_experimental",
+            "200": "steamlinuxruntime_sniper",
+        })
+        env = {
+            "HOME": str(self.home), "DD_VALVE_PROTON": "0", "DD_FEX_ON_DEMAND": "1",
+            "DD_BLOCK_STEAM_RUNTIMES": "1",
+        }
+        with mock.patch.dict("os.environ", env, clear=False):
+            self.assertFalse(COMPAT["valve_proton_needed"](str(self.steam)))
+            self.assertFalse(COMPAT["fex_tools_needed"](str(self.steam)))
+            seeded, removed = COMPAT["reconcile_runtime_stubs"](str(self.steam), directory=str(self.state))
+            self.assertEqual(removed, [])
+            for app in ("1493710", "1628350", "4183110", "4427310", "4628740"):
+                self.assertIn(app, seeded)
+                self.assertTrue(self.manifest(app).is_file())
+
+    def test_explicit_valve_proton_request_releases_only_the_valve_group(self):
+        self.install_own_proton()
+        self.write_config({"0": "DroidDeck-Proton-11-14.1"})
+        (self.state / "request.json").write_text(json.dumps({
+            "seq": 1, "valve": True, "dir": "Proton 11.0 (ARM64)",
+        }))
+        env = {
+            "HOME": str(self.home), "DD_VALVE_PROTON": "0", "DD_FEX_ON_DEMAND": "1",
+            "DD_BLOCK_STEAM_RUNTIMES": "1",
+        }
+        with mock.patch.dict("os.environ", env, clear=False):
+            seeded, removed = COMPAT["reconcile_runtime_stubs"](str(self.steam), directory=str(self.state))
+            self.assertEqual(removed, [])
+            self.assertNotIn("4427310", seeded)
+            self.assertIn("3127680", seeded)
+            self.assertFalse(self.manifest("4427310").exists())
+            self.assertTrue(self.manifest("3127680").is_file())
 
     def test_blocker_seeds_stubs_cleans_partials_preserves_real_and_restores_on_off(self):
         self.install_own_proton()
