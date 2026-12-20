@@ -2089,7 +2089,7 @@ class Helper:
                 del self.unconfirmed[app]
             result = not retry
         self.runtime_block_checked = time.monotonic()
-        self.apply_runtime_block(lock=False)
+        self.apply_runtime_block()
         return result
 
     def apply_runtime_block(self, lock=True):

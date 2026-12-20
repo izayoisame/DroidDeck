@@ -20,9 +20,9 @@ class SessionActivityProtonSeedTest {
         return code.substring(start)
     }
 
-    @Test fun theSessionInstallsTheProtonItsStartCheckWaitsFor() {
+    @Test fun theValveSeedIsOnDemandWhileTheOwnProtonRouteStaysFirst() {
         val needed = File("src/main/java/com/droiddeck/launcher/runtime/DesktopCatalog.kt").readText()
-        assertTrue(Regex("""fun protonSeedNeeded[^=]*=\s*if \(\S*ownProtonFirst\(context\)\) ownProtonMissing\(context\)""").containsMatchIn(needed))
+        assertTrue(Regex("""fun protonSeedNeeded\(context: Context\): Boolean = false""").containsMatchIn(needed))
 
         val install = body("SessionActivity.kt", "private fun installProton(")
         val route = install.indexOf("ownProtonFirst(this)) return installOwnProton()")
