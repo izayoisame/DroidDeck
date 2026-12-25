@@ -212,7 +212,7 @@ object FrameGen {
                         when {
                             status != LsfgNative.STATUS_NOT_INSTALLED -> R.string.lsfg_problem_failed
                             LosslessInstall.installing(context) -> R.string.lsfg_installing
-                            else -> R.string.lsfg_needs_steam
+                            else -> R.string.lsfg_problem_missing
                         },
                     )
                     Log.w(TAG, "$problem (status $status)")

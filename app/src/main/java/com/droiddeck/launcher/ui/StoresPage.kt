@@ -156,18 +156,22 @@ internal fun StoresPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
     val padH = if (narrow) 14.dp else 22.dp
     remember { StoreTabsState.load(ctx) }
     val tabs = StoreTabsState.tabs
-    var chip by rememberSaveable { mutableStateOf(tabs.firstOrNull { it.shown }?.store?.id ?: Store.GOG.id) }
     val shownStores = tabs.filter { it.shown }.map { it.store }
+    var chip by rememberSaveable { mutableStateOf(shownStores.firstOrNull()?.id.orEmpty()) }
     LaunchedEffect(tabs.map { it.store to it.shown }, chip) {
-        val picked = Store.byId(chip) ?: return@LaunchedEffect
-        if (tabs.none { it.store == picked && it.shown }) chip = tabs.firstOrNull { it.shown }?.store?.id ?: chip
+        if (shownStores.isEmpty()) {
+            chip = ""
+            return@LaunchedEffect
+        }
+        val picked = Store.byId(chip)
+        if (picked == null || picked !in shownStores) chip = shownStores.first().id
     }
     var query by rememberSaveable { mutableStateOf("") }
     var openGame by rememberSaveable { mutableStateOf<String?>(null) }
     val liveState = androidx.compose.runtime.rememberUpdatedState(s)
-    val store = Store.byId(chip)
+    val store = Store.byId(chip)?.takeIf { it in shownStores }
     LaunchedEffect(tabs.toList()) {
-        if (Store.byId(chip) !in shownStores) chip = shownStores.firstOrNull()?.id ?: chip
+        if (Store.byId(chip) !in shownStores) chip = shownStores.firstOrNull()?.id.orEmpty()
     }
     val pane = PaneKey(
         chip,
@@ -323,7 +327,15 @@ internal fun StoresPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
                                   .focusGroup(),
                           ) {
                             when {
-                                st == null -> {}
+                                st == null -> Box(
+                                    Modifier.fillMaxSize().padding(vertical = 32.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    PrimaryButton(stringResource(R.string.library_manage_stores), main = true) {
+                                        ManageStores.custom = false
+                                        ManageStores.open = true
+                                    }
+                                }
                                 !k.accountsLoaded -> Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                                     androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
                                 }
@@ -504,7 +516,7 @@ internal fun StoreChips(
                             }
                         }
                     }
-                    ChipGlide(keys.indexOf(highlighted), bounds[highlighted], tint, visible = fillShown)
+                    if (highlighted in keys) ChipGlide(keys.indexOf(highlighted), bounds[highlighted], tint, visible = fillShown)
                 }
             }
             var cogAt by remember { mutableStateOf<Rect?>(null) }

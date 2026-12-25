@@ -156,4 +156,26 @@ class NoSteamLaunchTest {
         assertFalse(NoSteamLaunch.running(SessionService.MODE_STEAM, NoSteamLaunch.PROTON_RUN))
         assertFalse(NoSteamLaunch.running(SessionService.MODE_DESKTOP, null))
     }
+    @Test fun nonSteamGamesDefaultToNoSteamUntilSteamIsInstalled() {
+        val root = com.droiddeck.launcher.runtime.LinuxRuntime.rootDir(context)
+        val steam = File(root, "root/.local/share/Steam")
+        steam.deleteRecursively()
+        try {
+            assertFalse(NoSteamLaunch.steamInstalled(context))
+            assertTrue(NoSteamLaunch.shouldLaunchWithoutSteam(context, shortcut))
+            assertTrue(NoSteamLaunch.shouldLaunchWithoutSteam(context, launcher))
+            assertTrue(NoSteamLaunch.shouldLaunchWithoutSteam(context, EpicClient.shortcutAppId))
+            assertFalse(NoSteamLaunch.shouldLaunchWithoutSteam(context, steamGame))
+
+            File(steam, "package/droiddeck-installed").apply { parentFile!!.mkdirs(); writeText("1") }
+            File(steam, "steamrtarm64/steam").apply { parentFile!!.mkdirs(); writeText("") }
+            assertTrue(NoSteamLaunch.steamInstalled(context))
+            assertFalse(NoSteamLaunch.shouldLaunchWithoutSteam(context, shortcut))
+            assertFalse(NoSteamLaunch.shouldLaunchWithoutSteam(context, launcher))
+            GameEnvironmentStore.setGameNoSteam(context, "2733369024", true)
+            assertTrue(NoSteamLaunch.shouldLaunchWithoutSteam(context, shortcut))
+        } finally {
+            steam.deleteRecursively()
+        }
+    }
 }

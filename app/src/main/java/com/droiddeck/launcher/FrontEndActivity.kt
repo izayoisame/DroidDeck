@@ -206,6 +206,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var steamUiLite by mutableStateOf(SessionPrefs.STEAM_UI_AUTO)
     private var steamDownloadPause by mutableStateOf(SessionPrefs.STEAM_UI_AUTO)
     private var desktopAsUser by mutableStateOf(false)
+    private var rootDirectStorage by mutableStateOf(false)
+    private var rootDirectStorageChecking by mutableStateOf(false)
+    private var sharedPrefix by mutableStateOf(false)
     private var cursorComposite by mutableStateOf(true)
     private var guestHostname by mutableStateOf(SessionPrefs.DEFAULT_GUEST_HOSTNAME)
     private var phantomWarning by mutableStateOf<String?>(null)
@@ -320,6 +323,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
     }
     private var savePickerOwner = java.util.UUID.randomUUID().toString()
+    private val pickLossless = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) InAppFilePicker.pickedFile(r.data)?.let { importLossless(it) }
+    }
     private val pickSaveZip = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val then = LauncherJobs.takeSavePick(savePickerOwner, LauncherJobs.SavePicker.ZIP) ?: return@registerForActivityResult
         if (r.resultCode == RESULT_OK) InAppFilePicker.pickedFile(r.data)?.let { then(this, it) }
@@ -540,6 +546,17 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             LauncherJobs.takeSavePick(savePickerOwner, picker)
             throw e
         }
+    }
+
+    private fun importLossless(dll: File) {
+        Thread({
+            val message = Lossless.message(this, Lossless.import(this, dll))
+            val state = Lossless.state(this)
+            ui.post {
+                lossless = state
+                android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }, "lossless-import").start()
     }
 
     private fun importSaves(name: String, game: () -> GameSaves.Game) {
@@ -1168,7 +1185,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
 
     private fun startGame(game: Library.SteamGame, returnHome: Boolean, onHandled: () -> Unit, ticket: LaunchTicket): Boolean {
-        if (com.droiddeck.launcher.session.NoSteamLaunch.enabled(this, game)) return launchWithoutSteam(game, returnHome, onHandled, ticket)
+        if (com.droiddeck.launcher.session.NoSteamLaunch.shouldLaunchWithoutSteam(this, game)) return launchWithoutSteam(game, returnHome, onHandled, ticket)
         onHandled()
         return startWithSteam(game, returnHome)
     }
@@ -1372,7 +1389,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 .setAction(SessionService.ACTION_RESUME).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             return true
         }
-        if (com.droiddeck.launcher.session.NoSteamLaunch.enabled(this, com.droiddeck.launcher.stores.epic.EpicClient.shortcutAppId)) {
+        if (com.droiddeck.launcher.session.NoSteamLaunch.shouldLaunchWithoutSteam(this, com.droiddeck.launcher.stores.epic.EpicClient.shortcutAppId)) {
             com.droiddeck.launcher.stores.epic.EpicClient.launcherEntry(this, Library.EPIC_LAUNCHER_NAME)?.let { return launchWithoutSteam(it, false) }
         }
         val launcher = Intent(this, SessionActivity::class.java)
@@ -1849,6 +1866,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                             FrameGen.set(this, mode)
                             frameGenMode = FrameGen.mode(this)
                             frameGenLabel = FrameGen.label(this)
+                        },
+                        onImportLossless = {
+                            pickLossless.launch(InAppFilePicker.buildIntent(this, listOf("dll"), getString(R.string.lsfg_pick_title)))
                         },
                         onProtons = { openProtons() },
                         onComponents = { focusContent -> openComponents(focusContent) },
@@ -3524,7 +3544,10 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             gpuClockPin = gpuClockPin,
             steamUiLite = steamUiLite,
             steamDownloadPause = steamDownloadPause,
-            nativeDesktopAvailable = com.droiddeck.launcher.runtime.NativeGuest.nextSession(this), desktopAsUser = desktopAsUser, cursorComposite = cursorComposite,
+            nativeDesktopAvailable = com.droiddeck.launcher.runtime.NativeGuest.nextSession(this), desktopAsUser = desktopAsUser,
+            rootDirectStorage = rootDirectStorage, rootDirectStorageChecking = rootDirectStorageChecking,
+            sharedPrefix = sharedPrefix,
+            cursorComposite = cursorComposite,
             guestHostname = guestHostname, phantomWarning = phantomWarning,
             onClientOverride = { on -> SessionPrefs.setClientCpusOverride(this, on); clientOverride = on },
             onPaceCores = { on -> SessionPrefs.setPaceCores(this, on); paceCores = on },
@@ -3541,6 +3564,47 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             onSteamUiLite = { value -> SessionPrefs.setSteamUiLite(this, value); steamUiLite = value },
             onSteamDownloadPause = { value -> SessionPrefs.setSteamDownloadPause(this, value); steamDownloadPause = value },
             onDesktopAsUser = { on -> SessionPrefs.setDesktopAsUser(this, on); desktopAsUser = on },
+            onRootDirectStorage = { on ->
+                if (!on) {
+                    SessionPrefs.setRootDirectStorage(this, false)
+                    rootDirectStorage = false
+                } else if (!rootDirectStorageChecking) {
+                    rootDirectStorageChecking = true
+                    Thread({
+                        val result = com.droiddeck.launcher.session.RootStorage.probe(this)
+                        runOnUiThread {
+                            rootDirectStorageChecking = false
+                            when (result) {
+                                is com.droiddeck.launcher.session.RootStorage.ProbeResult.Success -> {
+                                    SessionPrefs.setRootDirectStorage(this, true)
+                                    rootDirectStorage = true
+                                    android.widget.Toast.makeText(
+                                        this,
+                                        getString(R.string.perf_root_direct_storage_enabled, result.realRoot),
+                                        android.widget.Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                                is com.droiddeck.launcher.session.RootStorage.ProbeResult.Failure -> {
+                                    SessionPrefs.setRootDirectStorage(this, false)
+                                    rootDirectStorage = false
+                                    android.widget.Toast.makeText(
+                                        this,
+                                        getString(R.string.perf_root_direct_storage_failed, result.reason),
+                                        android.widget.Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            }
+                        }
+                    }, "root-storage-probe").start()
+                }
+            },
+            onSharedPrefix = { on ->
+                SessionPrefs.setSharedPrefix(this, on)
+                sharedPrefix = on
+                Thread({
+                    runCatching { com.droiddeck.launcher.session.GameEnvironmentStore.publish(applicationContext) }
+                }, "shared-prefix-publish").start()
+            },
             onCursorComposite = { on -> SessionPrefs.setCursorComposite(this, on); cursorComposite = on },
             onGuestHostname = { name -> SessionPrefs.setGuestHostname(this, name) },
             onClientCore = { core, on ->
@@ -3898,6 +3962,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         steamUiLite = SessionPrefs.steamUiLite(this)
         steamDownloadPause = SessionPrefs.steamDownloadPause(this)
         desktopAsUser = SessionPrefs.desktopAsUser(this)
+        rootDirectStorage = SessionPrefs.rootDirectStorage(this)
+        sharedPrefix = SessionPrefs.sharedPrefix(this)
         cursorComposite = SessionPrefs.cursorComposite(this)
         guestHostname = SessionPrefs.guestHostname(this)
         refreshPhantomStatus()
@@ -4360,8 +4426,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 }
                 refresh()
                 com.droiddeck.launcher.agent.AgentHost.refresh(this)
-                if (ok == true && LinuxRuntime.isInstalled(this)) { protons.checkUpdates(); protons.ensureSteamClient() }
-                if (autoSteamPending) { autoSteamPending = false; autoStartSteam() }
+                if (ok == true && LinuxRuntime.isInstalled(this)) protons.checkUpdates()
             }
         }, "runtime-operation").start()
     }

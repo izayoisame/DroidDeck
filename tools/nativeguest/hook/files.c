@@ -156,9 +156,15 @@ static void proc_status_root_ids(char *text, size_t len, const char *field, unsi
 static void proc_status_as_root(char *text, size_t *len) {
     if (app_user_mode() || !reader_compares_process_ids()) return;
     if (__atomic_load_n(&g_app_uid, __ATOMIC_RELAXED) == (uid_t)-1) load_app_ids();
-    proc_status_root_ids(text, *len, "Uid:", (unsigned long)__atomic_load_n(&g_app_uid, __ATOMIC_RELAXED));
+    uid_t app_uid = __atomic_load_n(&g_app_uid, __ATOMIC_RELAXED);
+    gid_t app_gid = __atomic_load_n(&g_app_gid, __ATOMIC_RELAXED);
+    proc_status_root_ids(text, *len, "Uid:", (unsigned long)app_uid);
     *len = strlen(text);
-    proc_status_root_ids(text, *len, "Gid:", (unsigned long)__atomic_load_n(&g_app_gid, __ATOMIC_RELAXED));
+    if (app_uid == 0 && app_gid != 0) {
+        proc_status_root_ids(text, *len, "Uid:", (unsigned long)app_gid);
+        *len = strlen(text);
+    }
+    proc_status_root_ids(text, *len, "Gid:", (unsigned long)app_gid);
     *len = strlen(text);
 }
 

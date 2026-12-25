@@ -357,6 +357,7 @@ class DrawerActions(
     val hdr: Boolean = false,
     val hdrAvailable: Boolean = false,
     val onHdr: (Boolean) -> Unit = {},
+    val onImportLossless: () -> Unit = {},
     val onKeyboard: () -> Unit,
     val onHardwareKeyboard: () -> Unit,
     val onDesktopKeyboard: (String) -> Unit = {},
@@ -1060,7 +1061,7 @@ private fun DrawerFrameGenSettings(host: MenuHost, a: DrawerActions, track: (Str
             lossless = a.lossless,
             installLossless = a.installLossless,
             onPick = a.onFrameGenPick,
-
+            onImportLossless = a.onImportLossless,
             gameProfileId = a.frameGenTargetGameId,
             hasGameOverride = a.hasGameOverride,
             onResetGame = a.onFrameGenReset,

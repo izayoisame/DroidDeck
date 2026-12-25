@@ -6644,6 +6644,52 @@ class DotLocalDllRedirectionTest(unittest.TestCase):
                 "312840",
                 {"WINEPATH": fix_path},
             )
+class PruneDanglingProtonLinksTest(unittest.TestCase):
+    def test_removes_dangling_proton_symlinks_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prefix = root / "compatdata" / "2229179515"
+            ie_dir = prefix / "pfx" / "drive_c" / "Program Files (x86)" / "Internet Explorer"
+            sys32 = prefix / "pfx" / "drive_c" / "windows" / "system32"
+            user_dir = prefix / "pfx" / "drive_c" / "users" / "steamuser"
+            dosdevices = prefix / "pfx" / "dosdevices"
+            for d in (ie_dir, sys32, user_dir, dosdevices):
+                d.mkdir(parents=True)
+
+            live_proton = root / "compatibilitytools.d" / "DroidDeck-Proton 11-14.4" / "files" / "lib" / "wine" / "i386-windows"
+            live_proton.mkdir(parents=True)
+            live_target = live_proton / "kernel32.dll"
+            live_target.write_bytes(b"MZ")
+
+            # Dangling link to a removed older Proton build (host-style path, as in Proton 11-14.2 -> 11-14.4 upgrade)
+            broken_ie = ie_dir / "iexplore.exe"
+            os.symlink(
+                str(root / "compatibilitytools.d" / "DroidDeck-Proton 11-14.2" / "files" / "lib" / "wine" / "i386-windows" / "iexplore.exe"),
+                broken_ie,
+            )
+            # Dangling relative link to a removed Valve Proton depot
+            broken_depot = sys32 / "ntdll.dll"
+            os.symlink(
+                "../../../../steamapps/common/Proton 11.0 (ARM64)/files/lib/wine/aarch64-windows/ntdll.dll",
+                broken_depot,
+            )
+            # Valid symlink to the currently installed Proton: must be kept
+            live_link = sys32 / "kernel32.dll"
+            os.symlink(str(live_target), live_link)
+            # Broken non-Proton user symlink: must be kept
+            broken_user = user_dir / "missing_save"
+            os.symlink("/root/Storage/Saves/nonexistent", broken_user)
+            # Broken symlink in dosdevices (outside drive_c): must be kept
+            broken_dos = dosdevices / "d:"
+            os.symlink("/root/.local/share/Steam/compatibilitytools.d/removed", broken_dos)
+
+            removed = MODULE["prune_dangling_proton_links"](str(prefix))
+            self.assertEqual(2, removed)
+            self.assertFalse(os.path.lexists(broken_ie))
+            self.assertFalse(os.path.lexists(broken_depot))
+            self.assertTrue(os.path.lexists(live_link))
+            self.assertTrue(os.path.lexists(broken_user))
+            self.assertTrue(os.path.lexists(broken_dos))
 
 
 if __name__ == "__main__":
@@ -6758,3 +6804,63 @@ class SteamRegistryHealTest(unittest.TestCase):
                 MODULE["heal_prefix"](str(compat), str(proton), {"DD_WINE_SERVER_BASE": str(Path(tmp) / "wine")})
             self.assertIn("pointed 1 Steam registry path(s) to Program Files (x86)", err.getvalue())
             self.assertIn('"InstallPath"="C:\\\\Program Files (x86)\\\\Steam"', (pfx / "system.reg").read_text())
+class SharedPrefixTest(unittest.TestCase):
+    def test_shared_prefix_respects_global_per_game_override_and_protected_ids(self):
+        steam_app = "12345"
+        non_steam_a = "2733369024"
+        non_steam_b = "2733369025"
+
+        cfg_off = {"version": 1, "shared": {}, "games": {}}
+        cfg_on = {"version": 1, "shared": {"DROIDDECK_SHARED_PREFIX": "1"}, "games": {}}
+        self.assertFalse(MODULE["shared_prefix_enabled"](cfg_off, non_steam_a))
+        self.assertTrue(MODULE["shared_prefix_enabled"](cfg_on, non_steam_a))
+        # Steam store games default to their stock dedicated prefix so Steam Cloud Saves work.
+        self.assertFalse(MODULE["shared_prefix_enabled"](cfg_on, steam_app))
+
+        cfg_override_on = {"version": 1, "shared": {}, "games": {
+            steam_app: {"DROIDDECK_SHARED_PREFIX": "1"},
+            non_steam_a: {"DROIDDECK_SHARED_PREFIX": "1"},
+        }}
+        self.assertTrue(MODULE["shared_prefix_enabled"](cfg_override_on, steam_app))
+        self.assertTrue(MODULE["shared_prefix_enabled"](cfg_override_on, non_steam_a))
+        self.assertFalse(MODULE["shared_prefix_enabled"](cfg_override_on, non_steam_b))
+
+        cfg_override_off = {"version": 1, "shared": {"DROIDDECK_SHARED_PREFIX": "1"}, "games": {
+            non_steam_a: {"DROIDDECK_SHARED_PREFIX": "0"},
+        }}
+        self.assertFalse(MODULE["shared_prefix_enabled"](cfg_override_off, non_steam_a))
+        self.assertTrue(MODULE["shared_prefix_enabled"](cfg_override_off, non_steam_b))
+
+        for protected_id in ("0", "250820", "2596113170", "2929927072", "4294967290"):
+            self.assertFalse(MODULE["shared_prefix_enabled"](cfg_on, protected_id))
+
+        self.assertEqual(
+            MODULE["resolve_shared_prefix"]("/mnt/sd/steamapps/compatdata/%s" % non_steam_a, cfg_on, non_steam_a, "/root/.local/share/Steam"),
+            "/root/.local/share/Steam/steamapps/compatdata/4294967290",
+        )
+        self.assertEqual(
+            MODULE["resolve_shared_prefix"]("/steam/steamapps/compatdata/%s" % non_steam_a, cfg_on, non_steam_a),
+            "/steam/steamapps/compatdata/4294967290",
+        )
+        # Steam game stays on its own compatdata/<appId> under global ON, unless opted in per game.
+        self.assertEqual(
+            MODULE["resolve_shared_prefix"]("/steam/steamapps/compatdata/%s" % steam_app, cfg_on, steam_app),
+            "/steam/steamapps/compatdata/%s" % steam_app,
+        )
+        self.assertEqual(
+            MODULE["resolve_shared_prefix"]("/steam/steamapps/compatdata/%s" % steam_app, cfg_override_on, steam_app),
+            "/steam/steamapps/compatdata/4294967290",
+        )
+        self.assertEqual(
+            MODULE["resolve_shared_prefix"]("/steam/steamapps/compatdata/2929927072", cfg_on, non_steam_a),
+            "/steam/steamapps/compatdata/2929927072",
+        )
+        self.assertEqual(
+            MODULE["game_id"]({"STEAM_COMPAT_DATA_PATH": "/steam/steamapps/compatdata/4294967290", "SteamAppId": steam_app}),
+            steam_app,
+        )
+        shortcut_game_id = str((2733369024 << 32) | 0x02000000)
+        self.assertEqual(
+            MODULE["game_id"]({"STEAM_COMPAT_DATA_PATH": "/steam/steamapps/compatdata/4294967290", "SteamAppId": "0", "SteamGameId": shortcut_game_id}),
+            "2733369024",
+        )

@@ -945,6 +945,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (com.droiddeck.launcher.xr.AndroidXrEntry.readiness(this).canProbe)
             startActivity(android.content.Intent(this, AndroidXrActivity::class.java))
     }
+    private val pickLossless = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) InAppFilePicker.pickedFile(r.data)?.let { importLossless(it) }
+    }
     private var frameGen by mutableStateOf(FrameGen.Mode.OFF)
     private var liveFrameGen by mutableStateOf<FrameGen.Profile?>(null)
     private var frameGenActiveGameId by mutableStateOf<Long?>(null)
@@ -2349,6 +2352,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             onFrameGenPick = menuOnFrameGenPick,
             onFrameGenReset = menuOnFrameGenReset,
             onLsfgFlowScale = menuOnLsfgFlowScale,
+            onImportLossless = {
+                pickLossless.launch(InAppFilePicker.buildIntent(
+                    this@SessionActivity, listOf("dll"), getString(R.string.lsfg_pick_title)))
+            },
             onKeyboard = menuOnKeyboard,
             onHardwareKeyboard = ::togglePcKeyboard,
             onDesktopKeyboard = menuOnDesktopKeyboard,
@@ -4316,6 +4323,18 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         }, "lossless-install-request").start()
     }
 
+    private fun importLossless(dll: File) {
+        Thread({
+            val result = Lossless.import(this, dll)
+            val message = Lossless.message(this, result)
+            val state = Lossless.state(this)
+            runOnUiThread {
+                lossless = state
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                applyFrameGen(force = result == Lossless.ImportResult.UPDATED)
+            }
+        }, "lossless-import").start()
+    }
 
     private fun watchSession() {
         val handler = Handler(Looper.getMainLooper())

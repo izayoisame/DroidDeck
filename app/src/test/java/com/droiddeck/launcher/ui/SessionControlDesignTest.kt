@@ -252,6 +252,7 @@ class SessionControlDesignTest {
         }
         engineAnchor.assertDoesNotExist()
         compose.onNodeWithText("ZeroFG 2×").assertExists()
+        compose.onNodeWithTag("framegen-import-lossless").assertExists()
     }
 
     @Test
