@@ -4492,7 +4492,6 @@
     <string name="loading_first_run">Az első indítás a Proton Experimental-t is letölti (kb. 400 MB), és beállítja a Steamet. Ezután sokkal gyorsabban indul.</string>
     <string name="osc_rear_buttons">Hátsó gombok</string>
     <string name="osc_trackpads">Érintőpadok</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton csak szükség esetén</string>
     <string name="drawer_manage_pages">Oldalak rendezése</string>
     <string name="drawer_page_more">Továbbiak</string>
     <string name="drawer_page_performance">Teljesítmény</string>

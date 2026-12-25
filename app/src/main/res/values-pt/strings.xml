@@ -4540,7 +4540,6 @@
     <string name="loading_first_run">A primeira execução também baixa o Proton Experimental (cerca de 400 MB) e configura a Steam. Depois disso, ela inicia muito mais rápido.</string>
     <string name="osc_rear_buttons">Botões traseiros</string>
     <string name="osc_trackpads">Trackpads</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton somente quando necessário</string>
     <string name="drawer_manage_pages">Organizar páginas</string>
     <string name="drawer_page_more">Mais</string>
     <string name="drawer_page_performance">Desempenho</string>

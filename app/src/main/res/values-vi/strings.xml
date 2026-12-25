@@ -4461,7 +4461,6 @@
     <string name="loading_first_run">Lần mở đầu tiên cũng tải Proton Experimental (khoảng 400 MB) và thiết lập Steam. Sau đó nó khởi động nhanh hơn nhiều.</string>
     <string name="osc_rear_buttons">Nút phía sau</string>
     <string name="osc_trackpads">Bàn di chuột</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton chỉ khi cần</string>
     <string name="drawer_manage_pages">Sắp xếp trang</string>
     <string name="drawer_page_more">Khác</string>
     <string name="drawer_page_performance">Hiệu năng</string>

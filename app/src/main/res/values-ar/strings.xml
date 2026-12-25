@@ -4656,7 +4656,6 @@
     <string name="loading_first_run">يشمل التشغيل الأول أيضًا تنزيل Proton Experimental (حوالي 400 MB) وإعداد Steam. يصبح البدء بعدها أسرع بكثير.</string>
     <string name="osc_rear_buttons">الأزرار الخلفية</string>
     <string name="osc_trackpads">لوحات التتبع</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton عند الحاجة فقط</string>
     <string name="drawer_manage_pages">ترتيب الصفحات</string>
     <string name="drawer_page_more">المزيد</string>
     <string name="drawer_page_performance">الأداء</string>

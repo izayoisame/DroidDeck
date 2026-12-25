@@ -4492,7 +4492,6 @@
     <string name="loading_first_run">Ensimmäinen käynnistys lataa myös Proton Experimentalin (noin 400 MB) ja valmistelee Steamin. Sen jälkeen käynnistys on paljon nopeampaa.</string>
     <string name="osc_rear_buttons">Takapainikkeet</string>
     <string name="osc_trackpads">Kosketuslevyt</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton vain tarvittaessa</string>
     <string name="drawer_manage_pages">Järjestä sivut</string>
     <string name="drawer_page_more">Lisää</string>
     <string name="drawer_page_performance">Suorituskyky</string>

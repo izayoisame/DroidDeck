@@ -4533,7 +4533,6 @@
     <string name="loading_first_run">Prima pornire descarcă și Proton Experimental (circa 400 MB) și configurează Steam. După aceasta pornirea e mult mai rapidă.</string>
     <string name="osc_rear_buttons">Butoane din spate</string>
     <string name="osc_trackpads">Trackpad-uri</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton doar când e necesar</string>
     <string name="drawer_manage_pages">Aranjează paginile</string>
     <string name="drawer_page_more">Mai multe</string>
     <string name="drawer_page_performance">Performanță</string>

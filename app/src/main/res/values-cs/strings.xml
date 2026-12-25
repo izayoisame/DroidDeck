@@ -4574,7 +4574,6 @@
     <string name="loading_first_run">První spuštění také stáhne Proton Experimental (asi 400 MB) a připraví Steam. Poté už se aplikace spouští mnohem rychleji.</string>
     <string name="osc_rear_buttons">Zadní tlačítka</string>
     <string name="osc_trackpads">Trackpady</string>
-    <string name="mode_valve_proton_on_demand">Proton od Valve jen podle potřeby</string>
     <string name="drawer_manage_pages">Uspořádat stránky</string>
     <string name="drawer_page_more">Více</string>
     <string name="drawer_page_performance">Výkon</string>

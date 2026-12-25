@@ -4492,7 +4492,6 @@
     <string name="loading_first_run">İlk açılışta ayrıca Proton Experimental (yaklaşık 400 MB) indirilir ve Steam hazırlanır. Bundan sonra çok daha hızlı açılır.</string>
     <string name="osc_rear_buttons">Arka düğmeler</string>
     <string name="osc_trackpads">Dokunmatik yüzeyler</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton yalnızca gerektiğinde</string>
     <string name="drawer_manage_pages">Sayfaları düzenle</string>
     <string name="drawer_page_more">Diğer</string>
     <string name="drawer_page_performance">Performans</string>

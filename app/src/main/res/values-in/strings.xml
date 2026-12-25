@@ -4462,7 +4462,6 @@
     <string name="loading_first_run">Peluncuran pertama juga mengunduh Proton Experimental (sekitar 400 MB) dan menyiapkan Steam. Setelah ini peluncuran jauh lebih cepat.</string>
     <string name="osc_rear_buttons">Tombol belakang</string>
     <string name="osc_trackpads">Trackpad</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton hanya saat diperlukan</string>
     <string name="drawer_manage_pages">Atur halaman</string>
     <string name="drawer_page_more">Lainnya</string>
     <string name="drawer_page_performance">Performa</string>

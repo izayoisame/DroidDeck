@@ -4461,7 +4461,6 @@
     <string name="loading_first_run">Pelancaran pertama juga memuat turun Proton Experimental (kira-kira 400 MB) dan menyediakan Steam. Selepas ini ia bermula jauh lebih pantas.</string>
     <string name="osc_rear_buttons">Butang belakang</string>
     <string name="osc_trackpads">Pad jejak</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton hanya apabila perlu</string>
     <string name="drawer_manage_pages">Susun halaman</string>
     <string name="drawer_page_more">Lagi</string>
     <string name="drawer_page_performance">Prestasi</string>

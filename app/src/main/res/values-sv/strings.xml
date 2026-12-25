@@ -4492,7 +4492,6 @@
     <string name="loading_first_run">Första starten laddar också ned Proton Experimental (cirka 400 MB) och ställer in Steam. Efter det startar det mycket snabbare.</string>
     <string name="osc_rear_buttons">Bakre knappar</string>
     <string name="osc_trackpads">Pekdynor</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton endast vid behov</string>
     <string name="drawer_manage_pages">Ordna sidor</string>
     <string name="drawer_page_more">Mer</string>
     <string name="drawer_page_performance">Prestanda</string>

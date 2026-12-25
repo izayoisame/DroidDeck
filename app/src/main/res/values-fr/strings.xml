@@ -4531,7 +4531,6 @@
     <string name="loading_first_run">Le premier lancement télécharge aussi Proton Experimental (environ 400 Mo) et prépare Steam. Après ça, le démarrage est bien plus rapide.</string>
     <string name="osc_rear_buttons">Boutons arrière</string>
     <string name="osc_trackpads">Trackpads</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton uniquement si nécessaire</string>
     <string name="drawer_manage_pages">Organiser les pages</string>
     <string name="drawer_page_more">Plus</string>
     <string name="drawer_page_performance">Performances</string>

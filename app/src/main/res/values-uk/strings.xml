@@ -4574,7 +4574,6 @@
     <string name="loading_first_run">Перший запуск також завантажує Proton Experimental (близько 400 МБ) і налаштовує Steam. Після цього запуск відбувається значно швидше.</string>
     <string name="osc_rear_buttons">Задні кнопки</string>
     <string name="osc_trackpads">Трекпади</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton лише за потреби</string>
     <string name="drawer_manage_pages">Упорядкувати сторінки</string>
     <string name="drawer_page_more">Більше</string>
     <string name="drawer_page_performance">Продуктивність</string>

@@ -325,6 +325,7 @@ TOOLS_JS = r"""
 TOOL_CHECK_SECONDS = 60
 TOOL_RETRY_SECONDS = 300
 RUNTIME_BLOCK_SECONDS = 5
+RUNTIME_BLOCK_CLOCK = time.monotonic
 SWITCH_BINDING = "droiddeckSwitchToDesktop"
 SWITCH_JS = r"""
 (() => {
@@ -2088,7 +2089,7 @@ class Helper:
             for app in set(self.unconfirmed) - refused:
                 del self.unconfirmed[app]
             result = not retry
-        self.runtime_block_checked = time.monotonic()
+        self.runtime_block_checked = RUNTIME_BLOCK_CLOCK()
         self.apply_runtime_block()
         return result
 
@@ -2103,7 +2104,7 @@ class Helper:
             say("restored blocked runtime/Proton tool(s) for active selection: %s" % ", ".join(removed))
 
     def enforce_runtime_block(self):
-        now = time.monotonic()
+        now = RUNTIME_BLOCK_CLOCK()
         if now - self.runtime_block_checked < RUNTIME_BLOCK_SECONDS:
             return
         self.runtime_block_checked = now

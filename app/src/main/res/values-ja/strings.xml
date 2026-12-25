@@ -4461,7 +4461,6 @@
     <string name="loading_first_run">初回起動では Proton Experimental（約 400 MB）もダウンロードし、Steam をセットアップします。以降の起動はずっと速くなります。</string>
     <string name="osc_rear_buttons">背面ボタン</string>
     <string name="osc_trackpads">トラックパッド</string>
-    <string name="mode_valve_proton_on_demand">必要なときだけ Valve Proton</string>
     <string name="drawer_manage_pages">ページを並べ替え</string>
     <string name="drawer_page_more">その他</string>
     <string name="drawer_page_performance">パフォーマンス</string>

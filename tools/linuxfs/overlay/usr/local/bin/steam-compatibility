@@ -1251,12 +1251,14 @@ _APPINFO_ROOT_SPEC = {
     b"appinfo": {
         b"common": _APPINFO_COMMON_SPEC,
         b"config": _APPINFO_CONFIG_SPEC,
+        b"depots": {b"branches": {b"public": {b"buildid": False}}},
     },
 }
 _APPINFO_MANIFESTS_ROOT_SPEC = {
     b"appinfo": {
         b"common": _APPINFO_COMMON_SPEC,
         b"config": _APPINFO_CONFIG_SPEC,
+        b"depots": {b"branches": {b"public": {b"buildid": False}}},
         b"extended": {b"app_mappings": None},
     },
 }

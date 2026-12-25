@@ -4461,7 +4461,6 @@
     <string name="loading_first_run">처음 실행하면 Proton Experimental(약 400 MB)도 내려받고 Steam을 설정합니다. 그 뒤로는 훨씬 빠르게 시작합니다.</string>
     <string name="osc_rear_buttons">후면 버튼</string>
     <string name="osc_trackpads">트랙패드</string>
-    <string name="mode_valve_proton_on_demand">필요할 때만 Valve Proton</string>
     <string name="drawer_manage_pages">페이지 정리</string>
     <string name="drawer_page_more">더보기</string>
     <string name="drawer_page_performance">성능</string>

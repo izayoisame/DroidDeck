@@ -4492,7 +4492,6 @@
     <string name="loading_first_run">Първото стартиране също изтегля Proton Experimental (около 400 MB) и настройва Steam. След това приложението стартира много по-бързо.</string>
     <string name="osc_rear_buttons">Задни бутони</string>
     <string name="osc_trackpads">Тракпади</string>
-    <string name="mode_valve_proton_on_demand">Proton от Valve само при нужда</string>
     <string name="drawer_manage_pages">Подреждане на страниците</string>
     <string name="drawer_page_more">Още</string>
     <string name="drawer_page_performance">Производителност</string>

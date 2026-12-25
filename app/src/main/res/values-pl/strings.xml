@@ -4574,7 +4574,6 @@
     <string name="loading_first_run">Przy pierwszym uruchomieniu pobierany jest także Proton Experimental (ok. 400 MB) i konfigurowany Steam. Potem uruchamianie jest znacznie szybsze.</string>
     <string name="osc_rear_buttons">Przyciski tylne</string>
     <string name="osc_trackpads">Gładziki</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton tylko gdy potrzebne</string>
     <string name="drawer_manage_pages">Uporządkuj strony</string>
     <string name="drawer_page_more">Więcej</string>
     <string name="drawer_page_performance">Wydajność</string>

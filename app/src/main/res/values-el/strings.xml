@@ -4492,7 +4492,6 @@
     <string name="loading_first_run">Στην πρώτη εκκίνηση γίνεται επίσης λήψη του Proton Experimental (περίπου 400 MB) και προετοιμάζεται το Steam. Μετά από αυτό ξεκινά πολύ πιο γρήγορα.</string>
     <string name="osc_rear_buttons">Πίσω κουμπιά</string>
     <string name="osc_trackpads">Επιφάνειες αφής</string>
-    <string name="mode_valve_proton_on_demand">Valve Proton μόνο όταν χρειάζεται</string>
     <string name="drawer_manage_pages">Διάταξη σελίδων</string>
     <string name="drawer_page_more">Περισσότερα</string>
     <string name="drawer_page_performance">Επιδόσεις</string>
