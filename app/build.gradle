@@ -95,6 +95,7 @@ def nexusOAuthClient = project.hasProperty('nexusOAuthClient') ? project.propert
 def nexusOAuthRedirect = project.findProperty('nexusOAuthRedirect')?.toString()?.trim() ?: 'nxm://oauth/callback'
 // The Unit tests workflow compiles no APK, so it has no add-on packs to pin.
 def unitTestsOnly = project.findProperty('unitTestsOnly')?.toString()?.toBoolean() ?: false
+if (unitTestsOnly) packForkRepo = ''
 def releaseSigner = rootProject.file('keystore/release-signer.sha256').text.trim()
 def commitTime = (gitValue(['show', '-s', '--format=%ct', '--end-of-options', sourceCommit]) ?: '0').with { it.isLong() ? it : '0' }
 def desktopKde = rootProject.file('tools/desktop-kde/release.env').readLines()
