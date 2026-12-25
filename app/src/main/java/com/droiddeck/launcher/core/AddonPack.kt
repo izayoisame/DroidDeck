@@ -43,6 +43,9 @@ internal class AddonPack(
     val available: Boolean get() = sha256.isNotEmpty()
     private val tag get() = "pack-$name-${sha256.take(16)}"
     private val urls get() = sources ?: listOfNotNull(
+        BuildConfig.ADDON_PACK_FORK_REPO.takeIf { it.isNotEmpty() }?.let {
+            "https://github.com/$it/releases/download/$tag/$name.tar.zst"
+        },
         "https://github.com/$REPO/releases/download/$tag/$name.tar.zst",
         BuildConfig.PR_NUMBER.takeIf { it > 0 }?.let { "https://github.com/$PR_REPO/releases/download/pr-$it/$tag.tar.zst" },
     )

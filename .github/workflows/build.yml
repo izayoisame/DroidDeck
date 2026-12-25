@@ -732,7 +732,6 @@ jobs:
         id: build
         env:
           DROIDDECK_BUILD_LABEL: ${{ steps.build-label.outputs.label }}
-          DROIDDECK_BUNDLE_PACKS: ${{ github.repository != 'Droid-Deck/DroidDeck' && '1' || '' }}
           SGDB_API_KEY: ${{ secrets.SGDB_API_KEY }}
         run: |
           set -o pipefail
@@ -1168,3 +1167,42 @@ jobs:
               --target "$COMMIT_SHA" --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md" --latest
           fi
           echo "Published [${TITLE}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG})" >> "$GITHUB_STEP_SUMMARY"
+
+  publish-pack-assets:
+    name: Publish add-on packs to GitHub Releases
+    needs: [build]
+    if: >-
+      github.repository != 'Droid-Deck/DroidDeck' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: droiddeck-packs
+          path: packs
+      - name: Publish content-addressed packs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          for file in packs/*.tar.zst; do
+            name=$(basename "$file" .tar.zst)
+            sha=$(sha256sum "$file" | cut -d' ' -f1)
+            tag="pack-$name-${sha:0:16}"
+            if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$name.tar.zst"; then
+                echo "Already published $tag"
+                continue
+              fi
+              gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "$file"
+            else
+              notes="DroidDeck add-on pack \`$name\`, built from \`$COMMIT_SHA\` by [run $RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID). Size: $(stat -c %s "$file") bytes. SHA-256: $sha."
+              gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$COMMIT_SHA" --title "$tag" --notes "$notes" --latest=false "$file"
+            fi
+            echo "Published \`$name\` as \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -125,7 +125,6 @@ jobs:
         id: unit-tests
         env:
           DROIDDECK_BUILD_LABEL: ${{ steps.build-label.outputs.label }}
-          DROIDDECK_BUNDLE_PACKS: ${{ github.repository != 'Droid-Deck/DroidDeck' && '1' || '' }}
           SGDB_API_KEY: ${{ secrets.SGDB_API_KEY }}
         run: |
           set -o pipefail

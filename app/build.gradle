@@ -87,6 +87,8 @@ def buildBranch = providers.environmentVariable('GITHUB_HEAD_REF').getOrNull()?.
     ?: gitValue(['branch', '--show-current']) ?: ''
 def escapeJava = { String value -> value.replace('\\', '\\\\').replace('"', '\\"').replace('\n', ' ').replace('\r', ' ') }
 def ciBuild = providers.environmentVariable('GITHUB_ACTIONS').getOrNull() == 'true'
+def packForkRepo = providers.environmentVariable('GITHUB_REPOSITORY').getOrNull()
+    ?.with { it == 'Droid-Deck/DroidDeck' ? '' : it } ?: ''
 // The client ID Nexus Mods registered for DroidDeck; an empty -PnexusOAuthClient turns Nexus Mods off in a build.
 def nexusOAuthClient = project.hasProperty('nexusOAuthClient') ? project.property('nexusOAuthClient').toString().trim() : 'droiddeck'
 // Nexus Mods only redirects to the address it registered with the client; the manifest routes the nxm scheme to FrontEndActivity.
@@ -162,6 +164,7 @@ android {
         buildConfigField "String", "UPDATE_CATALOG_BRANCH", "\"${(System.getenv("DROIDDECK_UPDATE_CATALOG_BRANCH") ?: "main").with { it ==~ /[A-Za-z0-9._-]+/ ? it : "main" }}\""
         buildConfigField "String", "VARIANT_SUFFIXES", "\"${variantSuffixes}\""
         buildConfigField "String", "SGDB_API_KEY", "\"${System.getenv("SGDB_API_KEY") ?: project.findProperty("sgdbApiKey") ?: ""}\""
+        buildConfigField "String", "ADDON_PACK_FORK_REPO", "\"${escapeJava(packForkRepo)}\""
         buildConfigField "String", "DESKTOP_KDE_TAG", "\"${desktopKde.DESKTOP_KDE_TAG}\""
         buildConfigField "String", "DESKTOP_KDE_URL", "\"https://github.com/${desktopKde.DESKTOP_KDE_REPO}/releases/download/${desktopKde.DESKTOP_KDE_TAG}/desktop-kde.tar.zst\""
         buildConfigField "String", "DESKTOP_KDE_SHA256", "\"${desktopKde.DESKTOP_KDE_SHA256}\""
@@ -346,8 +349,7 @@ def stageGogNotices = tasks.register('stageGogNotices', Copy) {
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('gogNotices'))
 tasks.named('preBuild').configure { dependsOn(stageGogNotices) }
 
-def bundlePacks = !ciBuild || providers.environmentVariable('DROIDDECK_BUNDLE_PACKS').getOrNull() == '1'
-if (bundlePacks) {
+if (!ciBuild) {
     def stageLocalPacks = tasks.register('stageLocalPacks', Sync) {
         from(layout.buildDirectory.dir('packs')) { include '*.tar.zst' }
         into(layout.buildDirectory.dir('localPackAssets/packs'))
