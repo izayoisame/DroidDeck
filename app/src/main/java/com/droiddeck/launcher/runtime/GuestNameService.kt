@@ -8,6 +8,7 @@ import android.system.Os
 import android.system.OsConstants
 import android.util.Log
 import com.droiddeck.launcher.files.FileStamp
+import com.droiddeck.launcher.session.RootStorage
 import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
@@ -144,9 +145,14 @@ internal object GuestNameService {
         }
     }
 
+    // ddrootexec keeps the app's primary GID while the direct-storage guest runs as UID 0.
+    internal fun acceptsPeer(uid: Int, gid: Int, appUid: Int, rootSession: Boolean): Boolean =
+        uid == appUid || (rootSession && uid == 0 && gid == appUid)
+
     private fun serve(root: File, socket: LocalSocket) {
         try {
-            if (socket.peerCredentials.uid != Process.myUid()) return
+            val peer = socket.peerCredentials
+            if (!acceptsPeer(peer.uid, peer.gid, Process.myUid(), RootStorage.activeSession != null)) return
             socket.soTimeout = TIMEOUT_MS
             val response = GuestNameProtocol.respond(DataInputStream(socket.inputStream)) { name, addressSize ->
                 localAddresses(root.resolve("etc/hosts"), name, addressSize) ?: try {

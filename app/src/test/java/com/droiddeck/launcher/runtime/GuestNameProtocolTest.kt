@@ -24,6 +24,20 @@ class GuestNameProtocolTest {
     @After fun clearHostsCache() {
         GuestNameService.clearHostsCache()
     }
+
+    @Test fun appCanResolveBeforeAndDuringDirectStorageSessions() {
+        assertTrue(GuestNameService.acceptsPeer(10123, 10123, 10123, rootSession = false))
+        assertTrue(GuestNameService.acceptsPeer(10123, 10123, 10123, rootSession = true))
+    }
+
+    @Test fun directStorageResolverRequiresAnActiveSessionAndTheAppGroup() {
+        assertTrue(GuestNameService.acceptsPeer(0, 10123, 10123, rootSession = true))
+        assertFalse(GuestNameService.acceptsPeer(0, 10123, 10123, rootSession = false))
+        assertFalse(GuestNameService.acceptsPeer(0, 0, 10123, rootSession = true))
+        assertFalse(GuestNameService.acceptsPeer(0, 10124, 10123, rootSession = true))
+        assertFalse(GuestNameService.acceptsPeer(10124, 10123, 10123, rootSession = true))
+    }
+
     private fun packet(type: Int, key: String, version: Int = 2): DataInputStream {
         val name = key.encodeToByteArray()
         val request = ByteBuffer.allocate(12 + name.size).order(ByteOrder.LITTLE_ENDIAN)
