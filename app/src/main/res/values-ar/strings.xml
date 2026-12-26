@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">يُنزّل عميل Steam مجددًا في المرة التالية التي يبدأ فيها Steam. استخدمه إذا بقي Steam على شاشة التحميل. يتم الاحتفاظ بالألعاب وتسجيل الدخول والإعدادات.</string>
     <string name="mode_steam_repair_queued">سيتم تنزيل عميل Steam مجددًا في المرة التالية التي يبدأ فيها Steam.</string>
     <string name="mode_steam_repair_button">إصلاح</string>
+    <string name="mode_steam_uninstall_hint">تُزال نسختا Steam لمعمارية ARM64 وx86-64 وذاكرة التنزيل المؤقتة. تبقى الألعاب وملفات الحفظ وتسجيل الدخول والإعدادات وProton. سيُنزّل Steam مجددًا عند تشغيله في المرة القادمة.</string>
     <string name="mode_added_art">الصور الفنية</string>
     <string name="mode_sgdb_key">مفتاح API لـ SteamGridDB</string>
     <string name="mode_sgdb_key_yours">مفتاحك</string>

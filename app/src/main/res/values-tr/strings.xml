@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Steam bir sonraki başlatıldığında Steam istemcisini yeniden indirir. Steam yükleme ekranında takılı kalırsa kullanın. Oyunlar, oturum bilgileri ve ayarlar korunur.</string>
     <string name="mode_steam_repair_queued">Steam istemcisi, Steam bir sonraki başlatıldığında yeniden indirilecek.</string>
     <string name="mode_steam_repair_button">Onar</string>
+    <string name="mode_steam_uninstall_hint">ARM64 ve x86-64 istemcileriyle indirme önbelleklerini kaldırır. Oyunlar, kayıtlar, oturum bilgileri, ayarlar ve Proton korunur. Steam bir sonraki açılışta yeniden indirilir.</string>
     <string name="mode_added_art">Görseller</string>
     <string name="mode_sgdb_key">SteamGridDB API anahtarı</string>
     <string name="mode_sgdb_key_yours">Kendi anahtarınız</string>

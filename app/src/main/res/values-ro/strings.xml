@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Descarcă din nou clientul Steam la următoarea pornire a Steam. Folosește-l dacă Steam rămâne blocat pe ecranul de încărcare. Jocurile, autentificarea și setările sunt păstrate.</string>
     <string name="mode_steam_repair_queued">Clientul Steam va fi descărcat din nou la următoarea pornire a Steam.</string>
     <string name="mode_steam_repair_button">Repară</string>
+    <string name="mode_steam_uninstall_hint">Elimină clienții ARM64 și x86-64 și memoria cache de descărcare. Jocurile, salvările, autentificarea, setările și Proton se păstrează. Steam se va descărca din nou la următoarea pornire.</string>
     <string name="mode_added_art">Grafică</string>
     <string name="mode_sgdb_key">Cheie API SteamGridDB</string>
     <string name="mode_sgdb_key_yours">Cheia ta</string>

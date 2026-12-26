@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">A Steam kliens újbóli letöltése a Steam következő indításakor. Használja, ha a Steam a betöltő képernyőn ragad. A játékok, a bejelentkezés és a beállítások megmaradnak.</string>
     <string name="mode_steam_repair_queued">A Steam kliens újra letöltődik a Steam következő indításakor.</string>
     <string name="mode_steam_repair_button">Javítás</string>
+    <string name="mode_steam_uninstall_hint">Eltávolítja az ARM64 és x86-64 klienst és letöltési gyorsítótárukat. A játékok, mentések, bejelentkezés, beállítások és a Proton megmaradnak. A Steam a következő indításkor újra letöltődik.</string>
     <string name="mode_added_art">Illusztrációk</string>
     <string name="mode_sgdb_key">SteamGridDB API-kulcs</string>
     <string name="mode_sgdb_key_yours">A kulcsa</string>

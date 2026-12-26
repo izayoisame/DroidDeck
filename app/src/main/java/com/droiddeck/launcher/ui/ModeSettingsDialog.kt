@@ -127,6 +127,9 @@ class ModeSettings(
     val shaderPrecache: Boolean? = null,
     val blockSteamRuntimeDownloads: Boolean? = null,
     val steamRepairQueued: Boolean = false,
+    val steamMaintenance: Boolean = false,
+    val steamClientPresent: Boolean = false,
+    val steamRemovalBlocked: Int? = null,
     val mangoapp: Boolean = true,
     val steamController: String? = null,
     val unfoldedControls: Boolean? = null,
@@ -192,6 +195,7 @@ class ModeSettingsActions(
     val onAvoidNotch: (Boolean) -> Unit = {},
     val onForceSoftwareRendering: (Boolean) -> Unit = {},
     val onSteamRepair: () -> Unit = {},
+    val onSteamUninstall: () -> Unit = {},
     val onSteamClientArch: (String) -> Unit = {},
     val onMangoapp: (Boolean) -> Unit = {},
     val onReturnAfterGame: (Boolean) -> Unit = {},
@@ -629,7 +633,21 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
                 stringResource(R.string.mode_steam_repair),
                 stringResource(if (s.steamRepairQueued) R.string.mode_steam_repair_queued else R.string.mode_steam_repair_hint),
             ) {
-                SecondaryButton(stringResource(R.string.mode_steam_repair_button), enabled = !s.steamRepairQueued, onClick = a.onSteamRepair)
+                SecondaryButton(stringResource(R.string.mode_steam_repair_button), enabled = !s.steamRepairQueued && !s.steamMaintenance, onClick = a.onSteamRepair)
+            }
+            if (s.steamClientPresent) {
+                val client = stringResource(R.string.load_steam)
+                val hint = stringResource(R.string.mode_steam_uninstall_hint)
+                SettingsRow(
+                    stringResource(R.string.common_delete_named, client),
+                    s.steamRemovalBlocked?.let { stringResource(it) } ?: hint,
+                ) {
+                    UninstallButton(
+                        enabled = s.steamRemovalBlocked == null,
+                        title = stringResource(R.string.stores_uninstall_title, client),
+                        note = hint, onUninstall = a.onSteamUninstall,
+                    )
+                }
             }
             if (s.steamClientArch != null) ChoiceRow(
                 host, "clientArch", stringResource(R.string.mode_client_arch),
@@ -700,10 +718,13 @@ private const val DECKY_ZIP_WARNING_SECONDS = 5
 
 @Composable
 internal fun DeckyUninstall(enabled: Boolean, onUninstall: () -> Unit) {
+    UninstallButton(enabled, stringResource(R.string.mode_decky_remove_title), stringResource(R.string.mode_decky_remove_text), onUninstall)
+}
+
+@Composable
+private fun UninstallButton(enabled: Boolean, title: String, note: String, onUninstall: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val label = stringResource(R.string.common_uninstall)
-    val title = stringResource(R.string.mode_decky_remove_title)
-    val note = stringResource(R.string.mode_decky_remove_text)
     val cancel = stringResource(R.string.common_cancel)
     var at by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     androidx.compose.foundation.layout.Box(Modifier.onGloballyPositioned { at = it.boundsInRoot() }) {

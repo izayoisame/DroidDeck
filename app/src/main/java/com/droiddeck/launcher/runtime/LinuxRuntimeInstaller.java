@@ -240,6 +240,10 @@ public final class LinuxRuntimeInstaller {
         synchronized (JOB_LOCK) { return running != null && running.maintenance; }
     }
 
+    public static String maintenanceStage() {
+        synchronized (JOB_LOCK) { return running != null && running.maintenance ? running.stage : null; }
+    }
+
     public static Maintenance beginMaintenance(Context context, String stage) {
         if (com.droiddeck.launcher.session.SessionState.INSTANCE.getRunning()) return null;
         com.droiddeck.launcher.session.SessionPhase phase = com.droiddeck.launcher.session.SessionState.INSTANCE.getPhase();

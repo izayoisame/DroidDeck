@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Laster ned Steam-klienten igjen neste gang Steam starter. Bruk dette hvis Steam blir hengende på lasteskjermen. Spill, innlogging og innstillinger beholdes.</string>
     <string name="mode_steam_repair_queued">Steam-klienten lastes ned igjen neste gang Steam starter.</string>
     <string name="mode_steam_repair_button">Reparer</string>
+    <string name="mode_steam_uninstall_hint">Fjerner klientene for ARM64 og x86-64 og mellomlageret for nedlastinger. Spill, lagringer, pålogging, innstillinger og Proton beholdes. Steam lastes ned igjen neste gang du starter det.</string>
     <string name="mode_added_art">Grafikk</string>
     <string name="mode_sgdb_key">SteamGridDB API-nøkkel</string>
     <string name="mode_sgdb_key_yours">Nøkkelen din</string>

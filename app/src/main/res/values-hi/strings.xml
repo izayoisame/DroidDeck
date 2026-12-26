@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">अगली बार Steam शुरू होने पर Steam क्लाइंट फिर से डाउनलोड होता है। इसे इस्तेमाल करें जब Steam अपनी लोडिंग स्क्रीन पर अटका रह जाए। गेम, साइन-इन और सेटिंग बनी रहती हैं।</string>
     <string name="mode_steam_repair_queued">अगली बार Steam शुरू होने पर Steam क्लाइंट फिर से डाउनलोड होगा।</string>
     <string name="mode_steam_repair_button">रिपेयर करें</string>
+    <string name="mode_steam_uninstall_hint">ARM64 और x86-64 क्लाइंट और उनके डाउनलोड कैश हट जाते हैं। गेम, सेव, साइन-इन, सेटिंग और Proton बने रहते हैं। अगली बार Steam शुरू करने पर यह फिर से डाउनलोड होगा।</string>
     <string name="mode_added_art">आर्टवर्क</string>
     <string name="mode_sgdb_key">SteamGridDB API कुंजी</string>
     <string name="mode_sgdb_key_yours">आपकी कुंजी</string>

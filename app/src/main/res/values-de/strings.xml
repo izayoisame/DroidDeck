@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Lädt den Steam-Client beim nächsten Start von Steam erneut herunter. Nutze dies, wenn Steam im Ladebildschirm hängen bleibt. Spiele, Anmeldung und Einstellungen bleiben erhalten.</string>
     <string name="mode_steam_repair_queued">Der Steam-Client wird beim nächsten Start von Steam erneut heruntergeladen.</string>
     <string name="mode_steam_repair_button">Reparieren</string>
+    <string name="mode_steam_uninstall_hint">Entfernt die Clients für ARM64 und x86-64 samt Downloadcache. Spiele, Spielstände, Anmeldung, Einstellungen und Proton bleiben erhalten. Beim nächsten Start wird Steam erneut heruntergeladen.</string>
     <string name="mode_added_art">Grafiken</string>
     <string name="mode_sgdb_key">SteamGridDB-API-Schlüssel</string>
     <string name="mode_sgdb_key_yours">Dein Schlüssel</string>

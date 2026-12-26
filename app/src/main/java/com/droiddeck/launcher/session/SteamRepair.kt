@@ -12,6 +12,8 @@ object SteamRepair {
 
     fun queued(context: Context): Boolean = request(context).exists()
 
+    internal fun cancel(context: Context): Boolean = !queued(context) || request(context).delete()
+
     fun queue(context: Context): Boolean = runCatching {
         request(context).apply { parentFile?.mkdirs() }.writeText("1\n")
     }.isSuccess

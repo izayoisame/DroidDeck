@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Изтегля отново клиента на Steam при следващото стартиране на Steam. Използвайте, ако Steam остава на екрана за зареждане. Игрите, влизането в профила и настройките се запазват.</string>
     <string name="mode_steam_repair_queued">Клиентът на Steam ще бъде изтеглен отново при следващото стартиране на Steam.</string>
     <string name="mode_steam_repair_button">Поправка</string>
+    <string name="mode_steam_uninstall_hint">Премахва клиентите за ARM64 и x86-64 и кеша им за изтегляне. Игрите, записите, входът, настройките и Proton се запазват. Steam ще се изтегли отново при следващото стартиране.</string>
     <string name="mode_added_art">Изображения</string>
     <string name="mode_sgdb_key">API ключ за SteamGridDB</string>
     <string name="mode_sgdb_key_yours">Вашият ключ</string>

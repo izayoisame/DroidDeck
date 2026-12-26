@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Downloadt de Steam-client opnieuw bij de volgende start van Steam. Gebruik dit als Steam op het laadscherm blijft hangen. Games, login en instellingen blijven behouden.</string>
     <string name="mode_steam_repair_queued">De Steam-client wordt opnieuw gedownload bij de volgende start van Steam.</string>
     <string name="mode_steam_repair_button">Repareren</string>
+    <string name="mode_steam_uninstall_hint">Verwijdert de ARM64- en x86-64-clients en hun downloadcache. Games, opgeslagen spellen, aanmelding, instellingen en Proton blijven behouden. Steam wordt bij de volgende start opnieuw gedownload.</string>
     <string name="mode_added_art">Afbeeldingen</string>
     <string name="mode_sgdb_key">SteamGridDB-API-sleutel</string>
     <string name="mode_sgdb_key_yours">Je eigen sleutel</string>

@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">При следующем запуске Steam клиент будет скачан заново. Используйте, если Steam зависает на экране загрузки. Игры, вход и настройки сохраняются.</string>
     <string name="mode_steam_repair_queued">Клиент Steam будет скачан заново при следующем запуске Steam.</string>
     <string name="mode_steam_repair_button">Восстановить</string>
+    <string name="mode_steam_uninstall_hint">Удаляет клиенты ARM64 и x86-64 и кеш загрузок клиентов. Игры, сохранения, данные входа, настройки и Proton останутся. При следующем запуске Steam скачается заново.</string>
     <string name="mode_added_art">Обложки</string>
     <string name="mode_sgdb_key">API-ключ SteamGridDB</string>
     <string name="mode_sgdb_key_yours">Ваш ключ</string>

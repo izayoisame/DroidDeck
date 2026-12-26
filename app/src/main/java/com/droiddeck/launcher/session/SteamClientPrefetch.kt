@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.droiddeck.launcher.runtime.LinuxNetworkLinkComponent
 import com.droiddeck.launcher.runtime.LinuxRuntime
+import com.droiddeck.launcher.runtime.LinuxRuntimeInstaller
 import java.io.File
 import kotlinx.coroutines.flow.update
 
@@ -50,7 +51,8 @@ object SteamClientPrefetch {
 
     @Synchronized
     fun start(context: Context, label: (Int) -> String, failedLabel: String) {
-        if (running() || SessionState.running || !LinuxRuntime.isInstalled(context) || !pending(context)) return
+        if (running() || SessionState.running || LinuxRuntimeInstaller.isMaintaining() ||
+            !LinuxRuntime.isInstalled(context) || !pending(context)) return
         val app = context.applicationContext
         synchronized(lock) { cancelled = false }
         thread = Thread({

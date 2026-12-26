@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Mengunduh ulang klien Steam saat Steam dimulai lagi. Gunakan ini jika Steam tetap berada di layar pemuatannya. Gim, status masuk, dan setelan tetap disimpan.</string>
     <string name="mode_steam_repair_queued">Klien Steam akan diunduh ulang saat Steam dimulai lagi.</string>
     <string name="mode_steam_repair_button">Perbaiki</string>
+    <string name="mode_steam_uninstall_hint">Menghapus klien ARM64 dan x86-64 beserta cache unduhannya. Game, data simpanan, info masuk, pengaturan, dan Proton tetap ada. Steam akan diunduh lagi saat dibuka kembali.</string>
     <string name="mode_added_art">Karya seni</string>
     <string name="mode_sgdb_key">Kunci API SteamGridDB</string>
     <string name="mode_sgdb_key_yours">Kunci Anda</string>

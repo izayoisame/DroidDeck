@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">次回Steamの起動時にSteamクライアントを再ダウンロードします。Steamが読み込み画面のまま進まない場合に使用してください。ゲーム、ログイン情報、設定は保持されます。</string>
     <string name="mode_steam_repair_queued">次回Steamの起動時にSteamクライアントを再ダウンロードします。</string>
     <string name="mode_steam_repair_button">修復</string>
+    <string name="mode_steam_uninstall_hint">ARM64 版と x86-64 版のクライアントとダウンロードキャッシュを削除します。ゲーム、セーブデータ、ログイン情報、設定、Proton は保持されます。次回 Steam の起動時に再ダウンロードします。</string>
     <string name="mode_added_art">アートワーク</string>
     <string name="mode_sgdb_key">SteamGridDB API キー</string>
     <string name="mode_sgdb_key_yours">自分のキー</string>

@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Lataa Steam-asiakasohjelman uudelleen, kun Steam käynnistyy seuraavan kerran. Käytä tätä, jos Steam jää lataus­näytölle. Pelit, kirjautuminen ja asetukset säilyvät.</string>
     <string name="mode_steam_repair_queued">Steam-asiakasohjelma ladataan uudelleen, kun Steam käynnistyy seuraavan kerran.</string>
     <string name="mode_steam_repair_button">Korjaa</string>
+    <string name="mode_steam_uninstall_hint">Poistaa ARM64- ja x86-64-asiakasohjelmat ja niiden latausvälimuistit. Pelit, tallennukset, kirjautuminen, asetukset ja Proton säilyvät. Steam ladataan uudelleen seuraavan käynnistyksen yhteydessä.</string>
     <string name="mode_added_art">Kuvitus</string>
     <string name="mode_sgdb_key">SteamGridDB-API-avain</string>
     <string name="mode_sgdb_key_yours">Oma avaimesi</string>

@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Scarica di nuovo il client Steam al prossimo avvio di Steam. Usalo se Steam resta sulla schermata di caricamento. Giochi, accesso e impostazioni vengono mantenuti.</string>
     <string name="mode_steam_repair_queued">Il client Steam verrà scaricato di nuovo al prossimo avvio di Steam.</string>
     <string name="mode_steam_repair_button">Ripara</string>
+    <string name="mode_steam_uninstall_hint">Rimuove i client ARM64 e x86-64 e le rispettive cache dei download. Giochi, salvataggi, accesso, impostazioni e Proton vengono mantenuti. Steam verrà scaricato di nuovo al prossimo avvio.</string>
     <string name="mode_added_art">Grafica</string>
     <string name="mode_sgdb_key">Chiave API SteamGridDB</string>
     <string name="mode_sgdb_key_yours">La tua chiave</string>

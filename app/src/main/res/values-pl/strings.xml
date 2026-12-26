@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Pobiera klienta Steam ponownie przy następnym uruchomieniu Steam. Użyj, jeśli Steam utknie na ekranie wczytywania. Gry, logowanie i ustawienia zostaną zachowane.</string>
     <string name="mode_steam_repair_queued">Klient Steam zostanie pobrany ponownie przy następnym uruchomieniu Steam.</string>
     <string name="mode_steam_repair_button">Napraw</string>
+    <string name="mode_steam_uninstall_hint">Usuwa klienty ARM64 i x86-64 oraz ich pamięć podręczną pobierania. Gry, zapisy, dane logowania, ustawienia i Proton pozostają. Steam pobierze się ponownie przy następnym uruchomieniu.</string>
     <string name="mode_added_art">Grafiki</string>
     <string name="mode_sgdb_key">Klucz API SteamGridDB</string>
     <string name="mode_sgdb_key_yours">Twój klucz</string>

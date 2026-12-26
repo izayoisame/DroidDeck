@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Při dalším spuštění znovu stáhne klienta Steam. Použijte, pokud Steam zůstává na načítací obrazovce. Hry, přihlášení a nastavení zůstanou zachovány.</string>
     <string name="mode_steam_repair_queued">Klient Steam se znovu stáhne při dalším spuštění Steamu.</string>
     <string name="mode_steam_repair_button">Opravit</string>
+    <string name="mode_steam_uninstall_hint">Odstraní klienty ARM64 a x86-64 a jejich mezipaměť stahování. Hry, uložené pozice, přihlášení, nastavení a Proton zůstanou. Při příštím spuštění se Steam stáhne znovu.</string>
     <string name="mode_added_art">Grafika</string>
     <string name="mode_sgdb_key">Klíč API SteamGridDB</string>
     <string name="mode_sgdb_key_yours">Váš klíč</string>

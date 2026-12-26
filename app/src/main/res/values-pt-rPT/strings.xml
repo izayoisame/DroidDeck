@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Volta a transferir o cliente Steam na próxima vez que o Steam iniciar. Utilize se o Steam ficar preso no ecrã de carregamento. Os jogos, a sessão iniciada e as definições são mantidos.</string>
     <string name="mode_steam_repair_queued">O cliente Steam será transferido novamente na próxima vez que o Steam iniciar.</string>
     <string name="mode_steam_repair_button">Reparar</string>
+    <string name="mode_steam_uninstall_hint">Remove os clientes ARM64 e x86-64 e as respetivas caches de transferências. Os jogos, gravações, início de sessão, definições e Proton são mantidos. O Steam voltará a ser transferido no próximo arranque.</string>
     <string name="mode_added_art">Imagens</string>
     <string name="mode_sgdb_key">Chave da API do SteamGridDB</string>
     <string name="mode_sgdb_key_yours">A sua chave</string>

@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">다음에 Steam을 시작할 때 Steam 클라이언트를 다시 다운로드합니다. Steam이 로딩 화면에서 넘어가지 않을 때 사용하세요. 게임, 로그인 정보 및 설정은 유지됩니다.</string>
     <string name="mode_steam_repair_queued">다음에 Steam을 시작할 때 Steam 클라이언트를 다시 다운로드합니다.</string>
     <string name="mode_steam_repair_button">복구</string>
+    <string name="mode_steam_uninstall_hint">ARM64 및 x86-64 클라이언트와 다운로드 캐시를 삭제합니다. 게임, 저장 데이터, 로그인 정보, 설정, Proton은 유지됩니다. 다음에 Steam을 시작하면 다시 다운로드합니다.</string>
     <string name="mode_added_art">아트워크</string>
     <string name="mode_sgdb_key">SteamGridDB API 키</string>
     <string name="mode_sgdb_key_yours">내 키</string>

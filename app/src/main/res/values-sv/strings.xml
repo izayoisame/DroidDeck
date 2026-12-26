@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Laddar ned Steam-klienten igen nästa gång Steam startar. Använd det om Steam fastnar på sin inläsningsskärm. Spel, inloggning och inställningar behålls.</string>
     <string name="mode_steam_repair_queued">Steam-klienten laddas ned igen nästa gång Steam startar.</string>
     <string name="mode_steam_repair_button">Reparera</string>
+    <string name="mode_steam_uninstall_hint">Tar bort klienterna för ARM64 och x86-64 och deras nedladdningscache. Spel, sparfiler, inloggning, inställningar och Proton behålls. Steam laddas ned igen vid nästa start.</string>
     <string name="mode_added_art">Grafik</string>
     <string name="mode_sgdb_key">SteamGridDB API-nyckel</string>
     <string name="mode_sgdb_key_yours">Din nyckel</string>

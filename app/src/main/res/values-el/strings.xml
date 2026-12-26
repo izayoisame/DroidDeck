@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Κάνει ξανά λήψη του πελάτη Steam την επόμενη φορά που θα ξεκινήσει το Steam. Χρησιμοποιήστε το αν το Steam παραμένει στην οθόνη φόρτωσης. Τα παιχνίδια, η σύνδεση και οι ρυθμίσεις διατηρούνται.</string>
     <string name="mode_steam_repair_queued">Ο πελάτης Steam θα ληφθεί ξανά την επόμενη φορά που θα ξεκινήσει το Steam.</string>
     <string name="mode_steam_repair_button">Επιδιόρθωση</string>
+    <string name="mode_steam_uninstall_hint">Καταργεί τους πελάτες ARM64 και x86-64 και την κρυφή μνήμη λήψεών τους. Τα παιχνίδια, οι αποθηκεύσεις, η σύνδεση, οι ρυθμίσεις και το Proton διατηρούνται. Το Steam θα ληφθεί ξανά στην επόμενη εκκίνηση.</string>
     <string name="mode_added_art">Εικαστικά</string>
     <string name="mode_sgdb_key">Κλειδί API SteamGridDB</string>
     <string name="mode_sgdb_key_yours">Το κλειδί σας</string>

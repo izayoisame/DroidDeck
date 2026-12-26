@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Retélécharge le client Steam au prochain démarrage de Steam. Utile si Steam reste bloqué sur son écran de chargement. Les jeux, la connexion et les paramètres sont conservés.</string>
     <string name="mode_steam_repair_queued">Le client Steam sera retéléchargé au prochain démarrage de Steam.</string>
     <string name="mode_steam_repair_button">Réparer</string>
+    <string name="mode_steam_uninstall_hint">Supprime les clients ARM64 et x86-64 et leurs caches de téléchargement. Les jeux, sauvegardes, identifiants, paramètres et Proton sont conservés. Steam sera téléchargé à nouveau au prochain lancement.</string>
     <string name="mode_added_art">Illustrations</string>
     <string name="mode_sgdb_key">Clé API SteamGridDB</string>
     <string name="mode_sgdb_key_yours">Votre clé</string>

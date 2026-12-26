@@ -431,6 +431,7 @@
     <string name="mode_steam_repair_hint">Downloads the Steam client again the next time Steam starts. Use it if Steam stays on its loading screen. Games, sign-in and settings are kept.</string>
     <string name="mode_steam_repair_queued">The Steam client will be downloaded again the next time Steam starts.</string>
     <string name="mode_steam_repair_button">Repair</string>
+    <string name="mode_steam_uninstall_hint">Removes the ARM64 and x86-64 clients and their download caches. Games, saves, sign-in, settings and Proton stay. Steam downloads again the next time you start it.</string>
     <string name="mode_added_art">Artwork</string>
     <string name="mode_sgdb_key">SteamGridDB API key</string>
     <string name="mode_sgdb_key_yours">Your key</string>

@@ -383,6 +383,7 @@
     <string name="mode_steam_repair_hint">下次啟動 Steam 時重新下載 Steam 用戶端。如果 Steam 一直停留在載入畫面，請使用此功能。遊戲、登入資料和設定都會保留。</string>
     <string name="mode_steam_repair_queued">下次啟動 Steam 時會重新下載 Steam 用戶端。</string>
     <string name="mode_steam_repair_button">修復</string>
+    <string name="mode_steam_uninstall_hint">移除 ARM64 和 x86-64 用戶端及其下載快取。保留遊戲、存檔、登入資料、設定和 Proton。下次啟動 Steam 時會重新下載用戶端。</string>
     <string name="mode_added_art">圖片</string>
     <string name="mode_sgdb_key">SteamGridDB API 密鑰</string>
     <string name="mode_sgdb_key_yours">你的密鑰</string>

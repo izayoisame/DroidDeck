@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Memuat turun semula klien Steam pada permulaan Steam seterusnya. Gunakan jika Steam tersekat pada skrin pemuatannya. Permainan, log masuk dan tetapan dikekalkan.</string>
     <string name="mode_steam_repair_queued">Klien Steam akan dimuat turun semula pada permulaan Steam seterusnya.</string>
     <string name="mode_steam_repair_button">Baik pulih</string>
+    <string name="mode_steam_uninstall_hint">Membuang klien ARM64 dan x86-64 serta cache muat turunnya. Permainan, data simpanan, log masuk, tetapan dan Proton dikekalkan. Steam akan dimuat turun semula apabila dibuka lagi.</string>
     <string name="mode_added_art">Karya seni</string>
     <string name="mode_sgdb_key">Kunci API SteamGridDB</string>
     <string name="mode_sgdb_key_yours">Kunci anda</string>

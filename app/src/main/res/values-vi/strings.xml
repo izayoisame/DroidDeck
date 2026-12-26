@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Tải lại client Steam vào lần Steam khởi động kế tiếp. Dùng khi Steam bị kẹt ở màn hình tải. Game, đăng nhập và thiết lập được giữ lại.</string>
     <string name="mode_steam_repair_queued">Client Steam sẽ được tải lại vào lần Steam khởi động kế tiếp.</string>
     <string name="mode_steam_repair_button">Sửa chữa</string>
+    <string name="mode_steam_uninstall_hint">Xóa ứng dụng khách ARM64 và x86-64 cùng bộ nhớ đệm tải xuống. Trò chơi, bản lưu, thông tin đăng nhập, cài đặt và Proton được giữ lại. Steam sẽ được tải lại vào lần mở tiếp theo.</string>
     <string name="mode_added_art">Hình ảnh</string>
     <string name="mode_sgdb_key">API key SteamGridDB</string>
     <string name="mode_sgdb_key_yours">Key của bạn</string>

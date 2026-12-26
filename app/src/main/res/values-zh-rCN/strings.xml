@@ -394,6 +394,7 @@
     <string name="mode_steam_repair_hint">下次启动 Steam 时重新下载 Steam 客户端。如果 Steam 一直停在加载画面，请使用此项。游戏、登录信息和设置都会保留。</string>
     <string name="mode_steam_repair_queued">下次启动 Steam 时将重新下载 Steam 客户端。</string>
     <string name="mode_steam_repair_button">修复</string>
+    <string name="mode_steam_uninstall_hint">卸载 ARM64 和 x86-64 客户端并清除客户端下载缓存。保留游戏、存档、登录信息、设置和 Proton。下次启动 Steam 时会重新下载客户端。</string>
     <string name="mode_added_art">美术图</string>
     <string name="mode_sgdb_key">SteamGridDB API 密钥</string>
     <string name="mode_sgdb_key_yours">你的密钥</string>

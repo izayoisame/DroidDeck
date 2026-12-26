@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">ดาวน์โหลดไคลเอนต์ Steam ใหม่อีกครั้งในครั้งถัดไปที่ Steam เริ่มทำงาน ใช้เมื่อ Steam ค้างอยู่ที่หน้าจอโหลด เกม การลงชื่อเข้าใช้ และการตั้งค่ายังคงอยู่</string>
     <string name="mode_steam_repair_queued">ไคลเอนต์ Steam จะถูกดาวน์โหลดใหม่อีกครั้งในครั้งถัดไปที่ Steam เริ่มทำงาน</string>
     <string name="mode_steam_repair_button">ซ่อมแซม</string>
+    <string name="mode_steam_uninstall_hint">ลบไคลเอนต์ ARM64 และ x86-64 พร้อมแคชดาวน์โหลด โดยเก็บเกม ไฟล์บันทึก ข้อมูลเข้าสู่ระบบ การตั้งค่า และ Proton ไว้ ระบบจะดาวน์โหลด Steam อีกครั้งเมื่อเปิดครั้งถัดไป</string>
     <string name="mode_added_art">ภาพปก</string>
     <string name="mode_sgdb_key">คีย์ API ของ SteamGridDB</string>
     <string name="mode_sgdb_key_yours">คีย์ของคุณ</string>

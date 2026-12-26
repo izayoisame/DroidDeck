@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Downloader Steam-klienten igen, næste gang Steam starter. Brug det, hvis Steam bliver hængende på sin indlæsningsskærm. Spil, login og indstillinger bevares.</string>
     <string name="mode_steam_repair_queued">Steam-klienten downloades igen, næste gang Steam starter.</string>
     <string name="mode_steam_repair_button">Reparer</string>
+    <string name="mode_steam_uninstall_hint">Fjerner klienterne til ARM64 og x86-64 og deres downloadcache. Spil, gemte spil, login, indstillinger og Proton bevares. Steam hentes igen ved næste start.</string>
     <string name="mode_added_art">Grafik</string>
     <string name="mode_sgdb_key">SteamGridDB API-nøgle</string>
     <string name="mode_sgdb_key_yours">Din nøgle</string>

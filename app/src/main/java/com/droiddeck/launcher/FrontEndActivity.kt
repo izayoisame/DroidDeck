@@ -55,6 +55,8 @@ import com.droiddeck.launcher.session.SessionLogShare
 import com.droiddeck.launcher.session.SessionPaths
 import com.droiddeck.launcher.session.FullscreenMode
 import com.droiddeck.launcher.session.SessionPrefs
+import com.droiddeck.launcher.session.SteamClientPrefetch
+import com.droiddeck.launcher.session.SteamClientRemoval
 import com.droiddeck.launcher.session.SteamRepair
 import com.droiddeck.launcher.session.LaunchCoordinator
 import com.droiddeck.launcher.session.LaunchTicket
@@ -159,6 +161,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var blockSteamRuntimeDownloads by mutableStateOf(false)
     private var shaderPrecache by mutableStateOf<Boolean?>(null)
     private var steamRepairQueued by mutableStateOf(false)
+    private var steamClientPresent by mutableStateOf(false)
     private var mangoapp by mutableStateOf(true)
     private var steamController by mutableStateOf(SessionPrefs.CONTROLLER_DECK)
     private var showComponents by mutableStateOf(false)
@@ -3365,6 +3368,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 shaderPrecache = if (mode == SessionService.MODE_STEAM) shaderPrecache else null,
                 blockSteamRuntimeDownloads = if (mode == SessionService.MODE_STEAM) blockSteamRuntimeDownloads else null,
                 steamRepairQueued = steamRepairQueued,
+                steamMaintenance = LinuxRuntimeInstaller.isMaintaining(),
+                steamClientPresent = steamClientPresent,
+                steamRemovalBlocked = if (steamClientPresent) steamRemovalBlocked() else null,
                 mangoapp = mangoapp,
                 steamController = if (mode == SessionService.MODE_STEAM) steamController else null,
                 startupSession = startupSession,
@@ -3487,7 +3493,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     fsyncFirst = SessionPrefs.fsyncFirst(this)
                     syncFallback = SessionPrefs.syncFallback(this)
                 },
-                onSteamRepair = { steamRepairQueued = SteamRepair.queue(this) },
+                onSteamRepair = { if (!LinuxRuntimeInstaller.isMaintaining()) steamRepairQueued = SteamRepair.queue(this) },
+                onSteamUninstall = ::removeSteamClient,
                 onSteamClientArch = { id ->
                     SessionPrefs.setSteamClientArch(this, id)
                     steamClientArch = id
@@ -3828,6 +3835,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         syncFallback = SessionPrefs.syncFallback(this)
         steamClientArch = SessionPrefs.steamClientArch(this)
         steamRepairQueued = SteamRepair.queued(this)
+        steamClientPresent = mode == SessionService.MODE_STEAM && SteamClientRemoval.present(this)
         mangoapp = SessionPrefs.mangoapp(this)
         returnAfterGame = SessionPrefs.returnAfterGame(this)
         blockSteamRuntimeDownloads = SessionPrefs.blockSteamRuntimeDownloads(this)
@@ -4026,6 +4034,10 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         vkBridgeSafe = SessionPrefs.vkBridgeSafe(this)
         bridgeProtonDxvk = SessionPrefs.bridgeProtonDxvk(this)
         removalPending = LinuxRuntimeInstaller.hasRemovalPending(this)
+        if (settingsMode == SessionService.MODE_STEAM) {
+            steamClientPresent = SteamClientRemoval.present(this)
+            steamRepairQueued = SteamRepair.queued(this)
+        }
         ui.post { autoUpdateRuntime() }
         Thread({ com.droiddeck.launcher.session.Onboarding.recheck(this) }, "onboarding-recheck").start()
         frameGenMode = FrameGen.mode(this)
@@ -4362,6 +4374,33 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             protons.protonBusyId != null || ProtonExtras.installInProgress || pkgStage != null || componentsQueueBusy ||
             components.compBusy != null || saveBusy != null || com.droiddeck.launcher.store.UserAppsState.working != null
 
+    private fun steamRemovalBlocked(): Int? = when {
+        SessionState.running || SessionState.phase !in SESSION_ENDED -> R.string.user_apps_stop_session
+        frozenSessions.isNotEmpty() || SessionState.savingSnapshot -> R.string.cmgr_saved_session
+        SteamClientPrefetch.running() || com.droiddeck.launcher.stores.steam.SteamStore.downloading() -> R.string.nexus_busy
+        com.droiddeck.launcher.storage.StorageState.busy -> R.string.storage_cleanup_busy
+        runtimeChangesBlocked() || SessionState.installing != null -> R.string.main_wait_runtime
+        else -> null
+    }
+
+    private fun removeSteamClient() {
+        val blocked = steamRemovalBlocked()
+        val operation = if (blocked == null) SteamClientRemoval.begin(this) else null
+        if (operation == null) {
+            android.widget.Toast.makeText(this, blocked ?: R.string.main_wait_runtime, android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        com.droiddeck.launcher.runtime.RuntimeInstallService.keepRemovalAlive(this)
+        followRuntimeOperation { listener ->
+            val ok = operation.run(listener) { SteamClientRemoval.remove(this) }
+            if (ok) ui.post {
+                val message = getString(R.string.user_apps_removed, getString(R.string.load_steam))
+                android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            ok
+        }
+    }
+
     private fun removeDesktop() {
         if (runtimeChangesBlocked()) return
         val operation = LinuxRuntimeInstaller.beginMaintenance(this, getString(R.string.desktop_removing)) ?: return
@@ -4406,7 +4445,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private fun followRuntimeOperation(onboarding: Boolean = false, run: (LinuxRuntimeInstaller.ProgressListener) -> Boolean?) {
         busy = true
         failed = false
-        stage = getString(if (LinuxRuntimeInstaller.isMaintaining()) R.string.desktop_removing else if (LinuxRuntimeInstaller.isRemoving()) R.string.main_removing_runtime else R.string.store_starting)
+        stage = LinuxRuntimeInstaller.maintenanceStage() ?: getString(if (LinuxRuntimeInstaller.isRemoving()) R.string.main_removing_runtime else R.string.store_starting)
         percent = -1
         Thread({
             val ok = run(LinuxRuntimeInstaller.ProgressListener { s, p ->

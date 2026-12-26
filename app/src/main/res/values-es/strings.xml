@@ -381,6 +381,7 @@
     <string name="mode_steam_repair_hint">Vuelve a descargar el cliente de Steam la próxima vez que se inicie Steam. Úsalo si Steam se queda en la pantalla de carga. Se conservan los juegos, la sesión iniciada y los ajustes.</string>
     <string name="mode_steam_repair_queued">El cliente de Steam se volverá a descargar la próxima vez que se inicie Steam.</string>
     <string name="mode_steam_repair_button">Reparar</string>
+    <string name="mode_steam_uninstall_hint">Elimina los clientes ARM64 y x86-64 y sus cachés de descarga. Se conservan los juegos, las partidas, la sesión, los ajustes y Proton. Steam volverá a descargarse al abrirlo.</string>
     <string name="mode_added_art">Ilustraciones</string>
     <string name="mode_sgdb_key">Clave API de SteamGridDB</string>
     <string name="mode_sgdb_key_yours">Tu clave</string>
