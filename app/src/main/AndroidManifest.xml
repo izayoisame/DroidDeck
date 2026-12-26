@@ -94,6 +94,7 @@
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:extractNativeLibs="true"
+        android:installLocation="internalOnly"
         android:requestLegacyExternalStorage="true"
         android:appCategory="game"
         android:isGame="true">
