@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+    xmlns:tools="http://schemas.android.com/tools"
+    android:installLocation="internalOnly">
 
     <queries>
         <package android:name="cn.nubia.gamelauncher" />
@@ -94,7 +95,6 @@
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:extractNativeLibs="true"
-        android:installLocation="internalOnly"
         android:requestLegacyExternalStorage="true"
         android:appCategory="game"
         android:isGame="true">
