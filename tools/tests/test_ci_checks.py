@@ -187,7 +187,7 @@ class CiChecksTest(unittest.TestCase):
         for filename in ('build.yml', 'unit-tests.yml'):
             with self.subTest(workflow=filename):
                 group = yaml.safe_load((ROOT / '.github/workflows' / filename).read_text())['concurrency']['group']
-                self.assertIn("!startsWith(github.event.head_commit.message, 'chore: bump version') && 'main'", group)
+                self.assertIn("!startsWith(github.event.head_commit.message, 'chore: bump version') && github.ref_name) || github.run_id", group)
 
     def test_only_the_release_starts_the_rebuild_of_all_prs(self):
         rebuild = yaml.safe_load((ROOT / '.github/workflows/pr-rebuild-on-version.yml').read_text())
