@@ -52,6 +52,7 @@ struct link_addr {
 struct link {
     char name[IFNAMSIZ];
     unsigned index;
+    unsigned kernel_index;
     int mtu;
     unsigned char mac[6];
     struct link_addr addrs[MAX_ADDRS];
@@ -70,12 +71,41 @@ static int parse_addr(const char *text, struct link_addr *out) {
 
 typedef FILE *(*fopen_fn)(const char *, const char *);
 
+// glibc asks on an AF_UNIX socket, where Android can refuse these requests; an AF_INET socket is allowed.
+static int ask_kernel(unsigned long request, struct ifreq *ifr) {
+    int fd = (int) syscall(SYS_socket, AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return 0;
+    int rc = (int) syscall(SYS_ioctl, fd, request, ifr);
+    syscall(SYS_close, fd);
+    return rc == 0;
+}
+
+static unsigned kernel_index(const char *name) {
+    struct ifreq ifr = { 0 };
+    size_t length = strlen(name);
+    if (length == 0 || length >= IFNAMSIZ) return 0;
+    memcpy(ifr.ifr_name, name, length);
+    return ask_kernel(SIOCGIFINDEX, &ifr) && ifr.ifr_ifindex > 0 ? (unsigned) ifr.ifr_ifindex : 0;
+}
+
+static int kernel_name(unsigned index, char name[IF_NAMESIZE]) {
+    struct ifreq ifr = { 0 };
+    ifr.ifr_ifindex = (int) index;
+    if (!ask_kernel(SIOCGIFNAME, &ifr)) return 0;
+    memcpy(name, ifr.ifr_name, IF_NAMESIZE);
+    name[IF_NAMESIZE - 1] = 0;
+    return 1;
+}
+
 static int read_link(struct link *link) {
     static fopen_fn real_fopen;
     if (real_fopen == NULL) real_fopen = (fopen_fn) dlsym(RTLD_NEXT, "fopen");
     FILE *f = real_fopen ? real_fopen(LINK_FILE, "re") : NULL;
     if (f == NULL) return 0;
 
+    char last_name[IFNAMSIZ];
+    unsigned last_index = link->kernel_index;
+    memcpy(last_name, link->name, sizeof(last_name));
     memset(link, 0, sizeof(*link));
     char line[160], text[64];
     unsigned m[6], prefix;
@@ -98,6 +128,9 @@ static int read_link(struct link *link) {
         }
     }
     fclose(f);
+    link->kernel_index = kernel_index(link->name);
+    if (link->kernel_index == 0 && strcmp(link->name, last_name) == 0) link->kernel_index = last_index;
+    if (link->kernel_index != 0) link->index = link->kernel_index;
     return link->name[0] != '\0' && link->index > LO_INDEX && link->addr_count > 0;
 }
 
@@ -327,9 +360,12 @@ unsigned int if_nametoindex(const char *name) {
     int saved = errno;
     struct link link;
     if (strcmp(name, LO_NAME) == 0) return LO_INDEX;
-    if (load_link(&link) && strcmp(name, link.name) == 0) return link.index;
+    int linked = load_link(&link);
+    if (linked && strcmp(name, link.name) == 0) return link.index;
+    index = kernel_index(name);
+    if (linked && index == link.index) index = 0;
     errno = saved;
-    return 0;
+    return index;
 }
 
 char *if_indextoname(unsigned int index, char name[IF_NAMESIZE]) {
@@ -340,6 +376,7 @@ char *if_indextoname(unsigned int index, char name[IF_NAMESIZE]) {
     struct link link;
     if (index == LO_INDEX) return strcpy(name, LO_NAME);
     if (load_link(&link) && index == link.index) return strcpy(name, link.name);
+    if (kernel_name(index, name)) return name;
     errno = saved;
     return NULL;
 }
@@ -429,7 +466,7 @@ int dd_venc_ioctl(int fd, unsigned long request, void *arg, int *rc) __attribute
 int dd_vdec_ioctl(int fd, unsigned long request, void *arg, int *rc) __attribute__((visibility("hidden")));
 int dd_winebus_rumble_ioctl(int (*real)(int, unsigned long, void *), int fd, unsigned long request,
                             void *arg, void *caller, int *rc) __attribute__((visibility("hidden")));
-void dd_ring_pad_sdl_id(int fd, unsigned long request, void *arg, void *caller, int rc)
+void dd_ring_pad_identity(int fd, unsigned long request, void *arg, void *caller, int rc)
     __attribute__((visibility("hidden")));
 int dd_writewatch_ioctl(int (*real)(int, unsigned long, void *), int fd, unsigned long request, void *arg,
                         int *rc) __attribute__((visibility("hidden")));
@@ -453,7 +490,7 @@ int ioctl(int fd, unsigned long request, ...) {
     if (dd_writewatch_ioctl(real, fd, request, arg, &rc)) return rc;
     dd_kgsl_pace(real, fd, request, arg);
     if (!dd_kgsl_poll(real, fd, request, arg, &rc)) rc = quest_kgsl_ioctl(real, fd, request, arg);
-    dd_ring_pad_sdl_id(fd, request, arg, __builtin_return_address(0), rc);
+    dd_ring_pad_identity(fd, request, arg, __builtin_return_address(0), rc);
     dd_kgsl_track(real, fd, request, arg, &rc);
     dd_kgsl_chip_id_fixup(request, arg, rc);
     if (arg == NULL || !is_link_query(request)) return rc;
@@ -675,6 +712,8 @@ int dd_status_without_tracer(const char *path, int flags, const void *caller) __
 
 const char *dd_oom_adj_redirect(const char *path, int writing) __attribute__((visibility("hidden")));
 
+void dd_descriptor_opened(const char *path) __attribute__((visibility("hidden")));
+
 static FILE *open_stream(fopen_fn real, const char *path, const char *mode, const void *caller) {
     int status = mode && mode[0] == 'r' && !strchr(mode, '+')
             ? dd_status_without_tracer(path, O_RDONLY | O_CLOEXEC, caller) : -1;
@@ -688,6 +727,7 @@ static FILE *open_stream(fopen_fn real, const char *path, const char *mode, cons
     FILE *f;
     if (table >= 0 && denied_recently(table, path) && (f = synthesize(table)) != NULL) return f;
     f = real(path, mode);
+    if (f) dd_descriptor_opened(path);
     if (f && table >= 0 && misses_default_route(fileno(f), table)) {
         FILE *link_table = synthesize(table);
         int copy = link_table ? read_only_copy(link_table, strchr(mode, 'e') ? O_CLOEXEC : 0) : -1;
@@ -1341,6 +1381,7 @@ __attribute__((visibility("hidden"))) int dd_nl_getsockopt(int fd, int level, in
                                                           int (*real)(int, int, int, void *, socklen_t *),
                                                           int *rc);
 __attribute__((visibility("hidden"))) void dd_nl_received(struct msghdr *msg);
+__attribute__((visibility("hidden"))) void dd_nl_received_fd(int fd);
 __attribute__((visibility("hidden"))) int dd_nl_recvmsg(int fd, struct msghdr *msg, int flags,
                                                         ssize_t (*real)(int, struct msghdr *, int),
                                                         ssize_t *rc);
@@ -1733,6 +1774,10 @@ int dd_nl_getsockopt(int fd, int level, int option, void *value, socklen_t *len,
         *rc = 0;
     }
     return 1;
+}
+
+void dd_nl_received_fd(int fd) {
+    nl_discover(fd);
 }
 
 void dd_nl_received(struct msghdr *msg) {

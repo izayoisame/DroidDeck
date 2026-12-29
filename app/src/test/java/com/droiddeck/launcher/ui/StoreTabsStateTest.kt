@@ -31,31 +31,28 @@ class StoreTabsStateTest {
         assertEquals(moved, StoreTabsState.tabs.map { it.store.id })
     }
 
-    @Test fun hidingIsSavedIncludingTheLastShownStore() {
-        assertTrue(StoreTabsState.setShown(ctx, Store.GOG, false))
+    @Test fun everyStoreCanBeHiddenAndOneTurnedBackOn() {
+        StoreTabsState.setShown(ctx, Store.GOG, false)
         assertTrue(Store.GOG.id in SessionPrefs.storesTabHidden(ctx))
-        for (tab in StoreTabsState.tabs.filter { it.shown }) {
-            assertTrue(StoreTabsState.setShown(ctx, tab.store, false))
-        }
-        assertTrue(StoreTabsState.tabs.none { it.shown })
+        for (tab in StoreTabsState.tabs) StoreTabsState.setShown(ctx, tab.store, false)
         StoreTabsState.load(ctx)
         assertTrue(StoreTabsState.tabs.none { it.shown })
+        assertEquals(Store.tabbed.map { it.id }.toSet(), SessionPrefs.storesTabHidden(ctx))
+        StoreTabsState.setShown(ctx, Store.EPIC, true)
+        StoreTabsState.load(ctx)
+        assertEquals(listOf(Store.EPIC), StoreTabsState.tabs.filter { it.shown }.map { it.store })
     }
 
-    @Test fun theHiddenTabStartsOffAndSteamAndOtherLibraryTabsSurviveAReload() {
+    @Test fun theHiddenTabStartsOffAndItsSwitchSurvivesAReload() {
         assertTrue(LIBRARY_HIDDEN in StoreTabsState.libraryHidden)
         StoreTabsState.setLibraryShown(ctx, LIBRARY_HIDDEN, true)
         assertTrue(SessionPrefs.libraryShowHidden(ctx))
         StoreTabsState.load(ctx)
         assertFalse(LIBRARY_HIDDEN in StoreTabsState.libraryHidden)
         StoreTabsState.setLibraryShown(ctx, LIBRARY_FAVORITES, false)
-        StoreTabsState.setLibraryShown(ctx, com.droiddeck.launcher.frontend.Library.SOURCE_STEAM, false)
-        assertEquals(setOf(LIBRARY_FAVORITES, com.droiddeck.launcher.frontend.Library.SOURCE_STEAM), SessionPrefs.libraryTabsHidden(ctx))
+        assertEquals(setOf(LIBRARY_FAVORITES), SessionPrefs.libraryTabsHidden(ctx))
         StoreTabsState.setLibraryShown(ctx, LIBRARY_HIDDEN, false)
         StoreTabsState.load(ctx)
-        assertEquals(
-            setOf(LIBRARY_FAVORITES, com.droiddeck.launcher.frontend.Library.SOURCE_STEAM, LIBRARY_HIDDEN),
-            StoreTabsState.libraryHidden,
-        )
+        assertEquals(setOf(LIBRARY_FAVORITES, LIBRARY_HIDDEN), StoreTabsState.libraryHidden)
     }
 }

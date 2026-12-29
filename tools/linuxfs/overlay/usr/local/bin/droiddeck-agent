@@ -985,7 +985,14 @@ class KeyboardWatcher(threading.Thread):
             failures += 1
             time.sleep(min(2 * failures, 10))
 
+    @staticmethod
+    def wait_for_pages():
+        """Until the session, which holds Steam's pages while a game is in front, lets them answer again."""
+        while os.path.exists("/tmp/.dd-zram.asleep"):
+            time.sleep(0.25)
+
     def watch(self):
+        self.wait_for_pages()
         targets = [t for t in cdp_targets(self.agent_dir)
                    if t.get("title") == "SharedJSContext" and t.get("webSocketDebuggerUrl")]
         if not targets:
@@ -998,6 +1005,7 @@ class KeyboardWatcher(threading.Thread):
             self.attached = True
             installed = time.monotonic()
             while True:
+                self.wait_for_pages()
                 wait = min(KEYBOARD_ROUTE_SECONDS, KEYBOARD_CHECK_SECONDS)
                 if not ws.buffer and not select.select([ws.s], [], [], wait)[0]:
                     if time.monotonic() - installed >= KEYBOARD_CHECK_SECONDS:
@@ -1250,7 +1258,9 @@ def steam_shortcut_state(agent_dir, game_id, timeout=6):
 def steam_ready(agent_dir):
     expression = """(() => {
         const store = globalThis.appStore;
-        return !!store?.m_bIsInitialized && typeof globalThis.SteamClient?.Apps?.ContinueGameAction === 'function';
+        // Steam takes the focus back from a running game when its own start-up finishes after the launch.
+        return !!store?.m_bIsInitialized && globalThis.App?.GetServicesInitialized?.() !== false
+            && typeof globalThis.SteamClient?.Apps?.ContinueGameAction === 'function';
     })()"""
     return cdp_eval(agent_dir, expression, await_promise=False, timeout=3).get("value") is True
 
@@ -1653,6 +1663,8 @@ class HostedHelper(threading.Thread):
     """A session helper that runs as a thread here, without a Python of its own (6 to 10 MB). Its failure ends only it."""
     running = {}
     lock = threading.Lock()
+    # A thread that imports gi.repository.Gio while another one is loading it can break Gio's types for the whole process.
+    loading = threading.Lock()
 
     def __init__(self, program, argv):
         super().__init__(daemon=True, name=program[len("droiddeck-"):])
@@ -1686,7 +1698,8 @@ class HostedHelper(threading.Thread):
             path = Path(__file__).resolve().with_name(self.program)
             loader = importlib.machinery.SourceFileLoader(self.program.replace("-", "_"), str(path))
             module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-            loader.exec_module(module)
+            with self.loading:
+                loader.exec_module(module)
             status = module.main(self.argv, self.stopping) if HOSTED[self.program] else module.main(self.argv)
         except SystemExit as e:
             status = e.code

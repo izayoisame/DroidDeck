@@ -90,11 +90,13 @@ struct vkp_image {
     AHardwareBuffer *android_buffer;
     uintptr_t linear_buf, linear_mem;
     int staged, in_general;
+    struct vkp_image *next_moved;
     enum vkp_image_source source_type;
     int source_fd;
     uint8_t *recovery_pixels;
     struct vkp_image *next;
 };
+static struct vkp_image *g_moved;
 static void image_unregister(struct vkp_image *img) { (void)img; }
 static void vkp_queue_settle(void) {}
 static void blendp_forget_image(uintptr_t image) { (void)image; ++forgotten; }
@@ -152,7 +154,7 @@ typedef int VkResult;
 #define VK_ERROR_DEVICE_LOST -4
 #define VK_ERROR_OUT_OF_HOST_MEMORY -1
 #define VK_NULL_HANDLE 0
-static int g_dev_state, g_base_black, g_swap_md_identity;
+static int g_dev_state, g_base_black, g_swap_md_identity, g_swap_released;
 static uintptr_t g_dev=1, g_inst=1, g_swapchain, g_surface, *g_images;
 static uint32_t g_nimg;
 static unsigned resets, forgotten, destroyed, errors, lost;
@@ -180,8 +182,8 @@ static void setup(void) {
     g_images=calloc(1,sizeof(*g_images)); assert(g_images); *g_images=4;
 }
 int main(void) {
-    setup(); answer=VK_SUCCESS; destroy_swapchain();
-    assert(!g_fifo_fault);
+    setup(); g_swap_released=1; answer=VK_SUCCESS; destroy_swapchain();
+    assert(!g_fifo_fault && !g_swap_released);
     assert(resets==1 && destroyed==2 && forgotten==1);
     assert(!g_swapchain && !g_surface && !g_images && !g_nimg && !g_swap_md_identity);
     setup(); answer=VK_ERROR_OUT_OF_HOST_MEMORY; destroy_swapchain();
@@ -216,7 +218,7 @@ class VkPendingCompletionTest(unittest.TestCase):
             self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
 
     def test_unknown_completion_retains_gpu_resources(self):
-        self.compile_and_run(HARNESS, ['quarantine_pending_work', 'timed_wait', 'destroy_image_objects', 'vkp_image_destroy'])
+        self.compile_and_run(HARNESS, ['quarantine_pending_work', 'timed_wait', 'destroy_image_objects', 'moved_forget', 'vkp_image_destroy'])
 
     def test_failed_device_idle_does_not_destroy_swapchain(self):
         # LOGE's arguments must be evaluated as real production logging does.

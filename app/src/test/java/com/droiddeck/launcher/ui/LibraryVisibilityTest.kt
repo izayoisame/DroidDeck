@@ -200,12 +200,13 @@ class LibraryVisibilityTest {
         GamesDialogState.adding = false
     }
 
-    @Test fun allGameStoresIncludingSteamCanBeHiddenInLibrary() {
+    @Test fun legacyHiddenSteamTabReturnsWithoutReenablingHiddenStores() {
         SessionPrefs.setStoresTabHidden(ctx, Store.tabbed.map { it.id }.toSet())
-        SessionPrefs.setLibraryTabsHidden(ctx, setOf(Library.SOURCE_STEAM))
+        SessionPrefs.setLibraryTabsHidden(ctx, setOf(Library.SOURCE_STEAM, LIBRARY_FAVORITES))
         StoreTabsState.load(ctx)
         show()
-        compose.onNodeWithTag("library-source-steam").assertDoesNotExist()
+        compose.onNodeWithTag("library-source-steam").assertIsDisplayed()
+        assertTrue(LIBRARY_FAVORITES in StoreTabsState.libraryHidden)
         for (store in Store.tabbed) {
             compose.onNodeWithTag("library-source-${store.id}").assertDoesNotExist()
         }
