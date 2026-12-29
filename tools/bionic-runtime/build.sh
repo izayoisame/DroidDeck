@@ -61,12 +61,17 @@ LAYER_VERSION=19.6
 LAYER_REV_BASE=535
 # Packed into the DroidDeck-Bionic tool next to the layer: FEX with Android-built unix libraries, and default
 # DXVK / VKD3D-Proton (DroidDeck components can swap these in files/lib/wine/{dxvk,vkd3d-proton} later).
-FEX_URL=https://github.com/Droid-Deck/DroidDeck-Components/releases/download/FEXCore-2611.1/FEXCore-2611.1-unix.wcp
+GITLAB=https://gitlab.com/api/v4/projects/droiddeck%2F
+COMPONENTS=${GITLAB}DroidDeck-Components/packages/generic/release-files
+# The GitLab mirror has these FEX and D7VK binaries in the Bionic tool, but not their original archives.
+BIONIC_SOURCE=DroidDeck-Bionic-19.6-r160
+BIONIC_URL=${GITLAB}DroidDeck-Proton/packages/generic/release-files/$BIONIC_SOURCE/$BIONIC_SOURCE-aarch64.tar.xz
+BIONIC_SHA256=16d384b5b86efb9080cf42c9321a22aa0724d63a34a9c5e2cd589e0dab3a6022
 FEX_SHA256=caca997e5e077feb5d9b7cf0f2c680cd93b442278903e3f3e7b1bd9cd544770c
-DXVK_URL=https://github.com/Droid-Deck/DroidDeck-Components/releases/download/Dxvk-gplasync-Linux/dxvk-gplasync-2.4.1-1-pre-reg-linux.wcp
+DXVK_URL=$COMPONENTS/Dxvk-gplasync-Linux/dxvk-gplasync-2.4.1-1-pre-reg-linux.wcp
 DXVK_SHA256=379b5dcde331de45a5f0ac7775d2c657c9c1510616afb9143ab8cdfbfa8e5342
 # VKD3D-Proton from DroidDeck-Components' stable release: the linux-nightly files are replaced as nightlies land.
-VKD3D_URL=https://github.com/Droid-Deck/DroidDeck-Components/releases/download/linux-stable/DD-vkd3d-proton-arm64ec-3.1.wcp
+VKD3D_URL=$COMPONENTS/linux-stable/DD-vkd3d-proton-arm64ec-3.1.wcp
 VKD3D_SHA256=bd458d8adb08631d7d5da93c51ad02ce224178127d3408ca693b2947bf85bdd0
 # Wine Mono, which .NET programs (many launchers) need: the release the layer's mscoree.dll looks for.
 WINEMONO=wine-mono-10.4.1
@@ -74,8 +79,6 @@ WINEMONO_URL=https://github.com/wine-mono/wine-mono/releases/download/$WINEMONO/
 WINEMONO_SHA256=a16606ef0724202e6a6848ece6e0cbba64d11e2f11aefe744af1d93c6d9f99bb
 # D7VK's 32-bit ddraw.dll (PROTON_USE_D7VK): the same file DroidDeck-Proton 11-12.8 ships, built there from
 # WinterSnowfall/d7vk; only that file is taken out of the release archive.
-D7VK_FROM=https://github.com/Droid-Deck/DroidDeck-Proton/releases/download/DroidDeck-Proton-11-12.8/DroidDeck-Proton-11-12.8-aarch64.tar.gz
-D7VK_MEMBER="DroidDeck-Proton 11-12.8/files/lib/wine/d7vk/i386-windows/ddraw.dll"
 D7VK_SHA256=aaf28d3dee147fd359d14bb08228f9d21335fb5fec334415e396353a967574aa
 D7VK_COMMIT=06656b9e94bf275854e3d83d6426517253937738
 
@@ -123,9 +126,13 @@ echo "== Bannerlator assets (pinned): FFmpeg 8"
 fetch "$BL_ASSETS/ffmpeg8.tzst" "$FFMPEG8_SHA256" "$WORK/ffmpeg8.tzst"
 fetch "https://raw.githubusercontent.com/The412Banner/Bannerlator/$GNUTLS_COMMIT/app/src/main/assets/gnutls-accel.tzst" "$GNUTLS_SHA256" "$WORK/gnutls-accel.tzst"
 
-echo "== D7VK ddraw.dll (DroidDeck-Proton 11-12.8 release, that file only)"
-mkdir -p "$PACK/d7vk"
-curl -fsSL --retry 5 --retry-delay 3 --retry-connrefused "$D7VK_FROM" | tar -xzO -f - "$D7VK_MEMBER" > "$PACK/d7vk/ddraw.dll"
+echo "== D7VK and FEX ($BIONIC_SOURCE)"
+fetch "$BIONIC_URL" "$BIONIC_SHA256" "$WORK/bionic.tar.xz"
+tar -xJf "$WORK/bionic.tar.xz" -C "$WORK" "$BIONIC_SOURCE/SOURCES.txt" \
+  "$BIONIC_SOURCE/files/runtime/d7vk/ddraw.dll" "$BIONIC_SOURCE/files/runtime/fex"
+grep -q "^fex .* sha256 $FEX_SHA256$" "$WORK/$BIONIC_SOURCE/SOURCES.txt"
+FEX="$WORK/$BIONIC_SOURCE/files/runtime/fex"
+install -Dm644 "$WORK/$BIONIC_SOURCE/files/runtime/d7vk/ddraw.dll" "$PACK/d7vk/ddraw.dll"
 echo "$D7VK_SHA256  $PACK/d7vk/ddraw.dll" | sha256sum -c -
 # OpenGL: bionic Mesa (EGL + GLX + Zink, x11 and wayland platforms) for winex11's EGL backend, the set Bannerlator's
 # Fast OpenGL uses, from the newer Mesa build pinned in FASTGL_URL
@@ -252,7 +259,7 @@ cp "$HERE/NOTICE" "$PACK/NOTICE"
   echo "fastgl $FASTGL_URL (egl/: Mesa EGL + GLX + Zink, Mesa main d8cfbe82766)"
   echo "adapter $ADAPTER_URL (libvulkan_wrapper.so sha256 $ADAPTER_SHA256)"
   echo "layer $LAYER_URL sha256 $LAYER_SHA256 (not packed)"
-  echo "d7vk $D7VK_COMMIT: i386 ddraw.dll from $D7VK_FROM"
+  echo "d7vk $D7VK_COMMIT: i386 ddraw.dll from $BIONIC_URL sha256 $BIONIC_SHA256"
   echo "gamescope $GAMESCOPE_TAG $GAMESCOPE_COMMIT + $GAMESCOPE_PATCHES; vkroots $(git -C "$GS/subprojects/vkroots" rev-parse HEAD); Vulkan-Headers $VULKAN_HEADERS_TAG"
   echo
   (cd "$PACK" && find . -type f ! -name MANIFEST.txt | sort | xargs sha256sum)
@@ -281,20 +288,18 @@ mkdir -p "$T/files/share/wine/mono" && tar -xJf "$WORK/wine-mono.tar.xz" -C "$T/
 # No drives in the template: its links point into Winlator, and a Z: -> / link here once let DroidDeck's tool delete
 # walk the whole device. launch.sh makes C: and Z: in each game's own prefix.
 rm -rf "$T/files/default_pfx/dosdevices"
-for c in FEX:"$FEX_URL":"$FEX_SHA256" DXVK:"$DXVK_URL":"$DXVK_SHA256" VKD3D:"$VKD3D_URL":"$VKD3D_SHA256"; do
+for c in DXVK:"$DXVK_URL":"$DXVK_SHA256" VKD3D:"$VKD3D_URL":"$VKD3D_SHA256"; do
   n=${c%%:*}; rest=${c#*:}; sha=${rest##*:}; url=${rest%:*}
   fetch "$url" "$sha" "$WORK/$n.wcp"
   mkdir -p "$WORK/$n" && tar --zstd -xf "$WORK/$n.wcp" -C "$WORK/$n"
 done
-cp "$WORK/FEX/aarch64-unix/"*.so "$T/files/lib/wine/aarch64-unix/"
-cp "$WORK/FEX/system32/"*.dll "$T/files/lib/wine/aarch64-windows/"
+cp "$FEX/aarch64-unix/"*.so "$T/files/lib/wine/aarch64-unix/"
+cp "$FEX/aarch64-windows/"*.dll "$T/files/lib/wine/aarch64-windows/"
 cp -r "$WORK/DXVK/files/lib/wine/dxvk" "$WORK/VKD3D/files/lib/wine/vkd3d-proton" "$T/files/lib/wine/"
 cp -a "$PACK" "$T/files/runtime"
 # a spare copy of the tool's FEX for launch.sh, which puts it back if DroidDeck's component check swapped in its
 # own FEX (glibc unix libraries) for a game with a per-game FEX choice
-mkdir -p "$T/files/runtime/fex/aarch64-unix" "$T/files/runtime/fex/aarch64-windows"
-cp "$WORK/FEX/aarch64-unix/"*.so "$T/files/runtime/fex/aarch64-unix/"
-cp "$WORK/FEX/system32/"*.dll "$T/files/runtime/fex/aarch64-windows/"
+cp -r "$FEX" "$T/files/runtime/fex"
 install -m 755 "$HERE/tool/proton" "$T/proton"
 install -m 755 "$HERE/tool/launch.sh" "$T/bionic/launch.sh"
 cp "$HERE/tool/desktop.reg" "$HERE/tool/Xdefaults" "$T/bionic/"
@@ -317,7 +322,8 @@ sed -e "s/@NAME@/$NAME-Proton/" -e "s/@DISPLAY@/DroidDeck-Bionic $LAYER_VERSION 
 echo "$(date -u +%s) $NAME" > "$T/version"
 {
   echo "$NAME: DroidDeck runtime pack $REV + layer + FEX/DXVK/VKD3D"
-  echo "fex $FEX_URL sha256 $FEX_SHA256"
+  grep '^fex ' "$WORK/$BIONIC_SOURCE/SOURCES.txt"
+  echo "fex source archive $BIONIC_URL sha256 $BIONIC_SHA256"
   echo "dxvk $DXVK_URL sha256 $DXVK_SHA256"
   echo "vkd3d $VKD3D_URL sha256 $VKD3D_SHA256"
   echo "wine-mono $WINEMONO_URL sha256 $WINEMONO_SHA256 (files/share/wine/mono; sources and licences: https://github.com/wine-mono/wine-mono)"
