@@ -1101,6 +1101,20 @@ object SessionPrefs {
         prefs(context).edit().putStringSet("gpuAutoInstalled", ids.toSet()).apply()
     }
 
+    fun refusedBundledDriver(context: Context): String = prefs(context).getString("refusedBundledDriver", "").orEmpty()
+
+    fun setRefusedBundledDriver(context: Context, id: String) {
+        prefs(context).edit().putString("refusedBundledDriver", id).apply()
+    }
+
+    const val METERED_DRIVER_DECLINED = "declined:"
+
+    fun meteredDriverAnswer(context: Context): String? = prefs(context).getString("meteredDriverAnswer", null)
+
+    fun setMeteredDriverAnswer(context: Context, answer: String) {
+        prefs(context).edit().putString("meteredDriverAnswer", answer).apply()
+    }
+
     fun displayDriverFromAuto(context: Context): Boolean {
         val id = androidDriver(context)
         return id.isEmpty() || (gpuDriverMode(context) == GPU_DRIVERS_AUTO && id in gpuAutoInstalled(context))
@@ -1383,6 +1397,12 @@ object SessionPrefs {
 
     fun setProtonOnCard(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("protonOnCard", on).apply()
+    }
+
+    fun cacheOnCard(context: Context, kind: CardCaches.Kind): Boolean = prefs(context).getBoolean("cacheOnCard.${kind.key}", false)
+
+    fun setCacheOnCard(context: Context, kind: CardCaches.Kind, on: Boolean) {
+        prefs(context).edit().putBoolean("cacheOnCard.${kind.key}", on).apply()
     }
 
     fun setMountSharedStorage(context: Context, on: Boolean) {

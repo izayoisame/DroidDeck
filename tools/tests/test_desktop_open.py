@@ -1008,6 +1008,20 @@ class ProtonRunTest(Temp):
         self.assertIsNone(code)
         self.assertEqual(calls[0][2]["PROTON_SPOOF_STEAMINPUT_VIDPID"], "1")
 
+    def test_windows_desktop_uses_the_shortcuts_shared_prefix_and_keeps_its_game_folder(self):
+        self.write("home/.config/droiddeck/game-environment.json", '{"shared":{"DROIDDECK_SHARED_PREFIX":"1"}}')
+        program = self.write("Games/Local/Game/game.exe", b"MZ")
+        with mock.patch.dict(os.environ, {"HOME": str(self.tmp / "home")}):
+            code, calls, _ = self.run_main(["--windows-desktop", "--app", "2733369024", "--", str(program)])
+        self.assertIsNone(code)
+        _, argv, env = calls[0]
+        prefix = self.root / "steamapps/compatdata/4294967290"
+        self.assertEqual(argv[2], "explorer.exe")
+        self.assertEqual(env["SteamGameId"], RUN["WINDOW_FRAMES_ID"])
+        self.assertEqual(env["STEAM_COMPAT_DATA_PATH"], str(prefix))
+        self.assertEqual(env["STEAM_COMPAT_INSTALL_PATH"], str(program.parent))
+        self.assertTrue((prefix / "pfx/drive_c/users/Public/Desktop/Game files.lnk").is_file())
+
     def test_shared_prefix_redirects_compatdata_while_keeping_per_game_identity(self):
         cfg = self.write("home/.config/droiddeck/game-environment.json",
                          '{"version": 1, "shared": {"DROIDDECK_SHARED_PREFIX": "1"}, '

@@ -84,6 +84,27 @@ target_compile_options(ddrootexec PRIVATE -O2 -ffreestanding -fno-builtin -fno-s
 target_link_options(ddrootexec PRIVATE -nostdlib -Wl,-e,_start -Wl,-z,noexecstack -Wl,--no-undefined -Wl,-Bsymbolic
     -Wl,-z,max-page-size=16384)
 
+add_executable(ddworker worker/ddworker.c)
+set_target_properties(ddworker PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+    OUTPUT_NAME "ddworker"
+    PREFIX "lib"
+    SUFFIX ".so"
+)
+target_compile_options(ddworker PRIVATE -O2 -Wall -Wextra)
+target_link_options(ddworker PRIVATE -static -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
+
+add_executable(dddmabuftrial dmabuftrial/dddmabuftrial.c)
+set_target_properties(dddmabuftrial PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+    OUTPUT_NAME "dddmabuftrial"
+    PREFIX "lib"
+    SUFFIX ".so"
+)
+target_compile_options(dddmabuftrial PRIVATE -O2 -Wall -Wextra)
+target_link_options(dddmabuftrial PRIVATE -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
+target_link_libraries(dddmabuftrial PRIVATE dl)
+
 add_library(ddvenc SHARED venc/venc_server.cpp)
 target_compile_features(ddvenc PRIVATE cxx_std_17)
 target_link_libraries(ddvenc mediandk log)

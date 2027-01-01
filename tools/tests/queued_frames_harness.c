@@ -562,6 +562,11 @@ static void close_frames(void) {
     for (int i = 0; i < 20; i++) {
         assert(time_asked_after(12));
         assert(time_asked_after(20));
+        assert(time_asked_after(4));   /* its even step is refreshes after the frame before it */
+    }
+    for (int i = 0; i < 40; i++) time_asked_after(i % 2 ? 4 : 8);
+    for (int i = 0; i < 20; i++) {
+        assert(time_asked_after(8));
         assert(!time_asked_after(4));
     }
     assert(time_asked_after(20));
@@ -802,6 +807,7 @@ int32_t ANativeWindow_getHeight(ANativeWindow *w) { (void)w; return win_h; }
 void ANativeWindow_release(ANativeWindow *w) {}
 int vk_loader_open(const char *a, const char *b, const char *c) { return -1; }
 void vk_loader_close(void) {}
+int vk_loader_custom(void) { return 0; }
 void vk_loader_load_instance(VkInstance i) {}
 void vk_loader_load_device(VkDevice d) {}
 PFN_vkGetInstanceProcAddr vk_loader_gipa(void) { return NULL; }

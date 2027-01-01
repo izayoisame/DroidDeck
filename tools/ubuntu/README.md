@@ -8,7 +8,7 @@ Steam on the desktop). The app installs it into `files/linuxfs` and runs it unde
   packages: Mesa with `-Dfreedreno-kmds=msm,kgsl`, so Turnip and freedreno reach Android's
   `/dev/kgsl-3d0`, and KWin with `patches/kwin` (nested desktop scale, an explicit render node,
   scroll source/discrete forwarding). Both get a `+droiddeck` version. `patches/mesa` adds the KGSL
-  device numbers for WSI (from [Droid-Deck/Drivers](https://github.com/Droid-Deck/Drivers)).
+  device numbers for WSI (from [Droid-Deck/Drivers](https://gitlab.com/droiddeck/Drivers)).
   KGSL UBWC 5/6 and Icenowy Zheng's Zink fix that keeps the Imagination depth/stencil swizzle off
   colour views (Mesa d55418dae7) are in Ubuntu's Mesa 26.2 and no longer patched.
   Zink also reclaims the memory a client freed once it has been idle for a second: otherwise only its
@@ -20,9 +20,10 @@ Steam on the desktop). The app installs it into `files/linuxfs` and runs it unde
   changes. Without it, OpenGL programs lose their text on drivers that do not offer Zink
   `VK_EXT_vertex_input_dynamic_state`.
   It also skips dma-buf implicit sync when the driver cannot create an exportable semaphore.
-- The runtime's built-in Vulkan driver is DroidDeck's DD-Turnip Linux build (`DD_TURNIP_URL` and
-  `DD_TURNIP_SHA256` in `base.env`): Ubuntu's Turnip is diverted to `libvulkan_freedreno.so.distrib`
-  because it lacks the Adreno 8xx fixes. Zink, EGL and llvmpipe stay Ubuntu's.
+- The runtime uses DD-Turnip 0.3.4 from DroidDeck's `ubuntu-r1-rc9` archive. The standalone ZIP
+  is unavailable, so `setup.sh` extracts just the driver and its license files. `base.env` pins the
+  SHA-256 hashes of both the archive and the library. Ubuntu's Turnip lacks the Adreno 8xx fixes
+  and is diverted to `libvulkan_freedreno.so.distrib`. Zink, EGL and llvmpipe stay Ubuntu's.
 - `build.sh` verifies Ubuntu's base image (`base.env`: signed `SHA256SUMS` from cdimage plus the
   pinned hash), chroots into it and runs `setup.sh` twice. The `runtime` stage is everything gaming
   mode needs; it is packed as `<tag>.tar.zst`. The `desktop` stage then adds Plasma on top, and

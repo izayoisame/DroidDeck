@@ -309,14 +309,24 @@ static pthread_mutex_t arena_lock = PTHREAD_MUTEX_INITIALIZER;
 
 struct alloc_log {
   uint64_t addr, size;
+  uint32_t ordinal;
 };
 static __thread int logging;
 static __thread uint32_t log_count;
+static __thread uint32_t log_scopes[VK_SYSTEM_ALLOCATION_SCOPE_INSTANCE + 1];
 static __thread struct alloc_log *log_entries;
 static __thread uint32_t log_cap;
 static __thread int log_lost;  // an allocation of the current call could not be logged
 static __thread struct shim_steer *steer_plan;
 static __thread size_t steer_count;
+
+static void log_reset(int on) {
+  logging = on;
+  log_count = 0;
+  memset(log_scopes, 0, sizeof(log_scopes));
+}
+
+static uint32_t scope_ordinal(VkSystemAllocationScope scope) { return (uint32_t)scope << 24 | log_scopes[scope]++; }
 
 static void arena_init(void) {
   if (arena) return;
@@ -367,10 +377,9 @@ static void *arena_take(uint64_t size, size_t align) {
 
 static void *VKAPI_PTR shim_alloc_fn(void *user, size_t size, size_t align, VkSystemAllocationScope scope) {
   (void)user;
-  (void)scope;
   pthread_mutex_lock(&arena_lock);
   void *p = NULL;
-  uint32_t ordinal = log_count++;
+  uint32_t entry = log_count++, ordinal = scope_ordinal(scope);
   for (size_t i = 0; i < steer_count && !p; i++) {
     if (steer_plan[i].ordinal != ordinal || !steer_plan[i].addr) continue;
     if (class_of(size) * BLOCK_ALIGN > steer_plan[i].size) continue;
@@ -390,8 +399,8 @@ static void *VKAPI_PTR shim_alloc_fn(void *user, size_t size, size_t align, VkSy
         log_cap = cap;
       }
     }
-    if (ordinal < log_cap)
-      log_entries[ordinal] = (struct alloc_log){(uint64_t)(uintptr_t)p, p ? ((struct hdr *)((char *)p - sizeof(struct hdr)))->size : 0};
+    if (entry < log_cap)
+      log_entries[entry] = (struct alloc_log){(uint64_t)(uintptr_t)p, p ? ((struct hdr *)((char *)p - sizeof(struct hdr)))->size : 0, ordinal};
     else
       log_lost = 1;
   }
@@ -491,13 +500,18 @@ static void hput(uint64_t h, struct shim_rec *r, uint32_t index) {
 }
 
 static struct hent *hget(uint64_t h) {
+  static size_t last;  // the same few handles are looked up again and again
   if (!hcap || !h) return NULL;
-  size_t i = hslot(h);
-  while (htab[i].handle) {
-    if (htab[i].handle == h) return htab[i].rec ? &htab[i] : NULL;
-    i = (i + 1) & (hcap - 1);
+  size_t i = last;
+  if (i >= hcap || htab[i].handle != h) {
+    i = hslot(h);
+    while (htab[i].handle != h) {
+      if (!htab[i].handle) return NULL;
+      i = (i + 1) & (hcap - 1);
+    }
+    last = i;
   }
-  return NULL;
+  return htab[i].rec ? &htab[i] : NULL;
 }
 
 static void herase_at(size_t hole) {
@@ -544,6 +558,9 @@ struct obj_state {
   uint64_t pool_prev, pool_next;
   uint64_t members;
   uint64_t layout;         // descriptor sets: the layout they were allocated with
+  uint32_t updates;        // descriptor sets: how many updates have written it, or more
+  uint64_t life;           // descriptor pools: a new number after each reset, 0 until a set is written
+  int mixed;               // descriptor pools: in this life a set was freed on its own, or written again
   uint64_t written_round;  // descriptor sets: invalidates older entries in the prune table
   uint64_t origin_round;   // descriptor sets: invalidates older entries in the copy-origin table
   uint8_t copied_from;     // descriptor sets: referenced as srcSet by a retained copy
@@ -572,10 +589,11 @@ static struct obj_state *state_of(struct shim_rec *r, uint32_t index);
 // Per handle state, kept apart from the generated records.
 struct sent {
   uint64_t handle;
-  struct obj_state st;
+  struct obj_state *st;
 };
 static struct sent *stab;
 static size_t scap, scount;
+static void *states_free;  // linked through the first word
 
 // A dma-buf is known by its inode number, which the kernel counts from one again after a restart: the buffers
 // of a session saved before it and the ones made after it then share numbers, and a restore pairs the wrong
@@ -726,16 +744,31 @@ static struct obj_state *sink_state(void) {
 }
 
 static size_t state_slot(uint64_t h) {
+  static size_t last;
+  if (last < scap && stab[last].handle == h) return last;
   size_t i = (size_t)((h * 0x9e3779b97f4a7c15ULL) >> 20) & (scap - 1);
   while (stab[i].handle && stab[i].handle != h) i = (i + 1) & (scap - 1);
+  if (stab[i].handle) last = i;
   return i;
+}
+
+static int states_room(void) {
+  enum { SLAB = 64 };
+  if (states_free) return 1;
+  struct obj_state *slab = malloc(SLAB * sizeof(*slab));
+  for (size_t i = 0; slab && i < SLAB; i++) {
+    *(void **)&slab[i] = states_free;
+    states_free = &slab[i];
+  }
+  return slab != NULL;
 }
 
 static struct obj_state *state_get(uint64_t h, int create) {
   if (!h) return create ? sink_state() : NULL;
   size_t i = scap ? state_slot(h) : 0;
-  if (scap && stab[i].handle) return &stab[i].st;
+  if (scap && stab[i].handle) return stab[i].st;
   if (!create) return NULL;
+  if (!states_room()) return sink_state();
   if ((scount + 1) * 2 > scap) {
     size_t cap = scap ? scap * 2 : 4096;
     struct sent *grown = calloc(cap, sizeof(*stab));
@@ -753,14 +786,19 @@ static struct obj_state *state_get(uint64_t h, int create) {
       if (scount + 1 >= scap) return sink_state();
     }
   }
-  stab[i].handle = h;
-  memset(&stab[i].st, 0, sizeof(stab[i].st));
+  struct obj_state *st = states_free;
+  states_free = *(void **)st;
+  memset(st, 0, sizeof(*st));
+  stab[i] = (struct sent){h, st};
   scount++;
-  return &stab[i].st;
+  return st;
 }
 
 static void state_erase_at(size_t hole) {
   size_t mask = scap - 1;
+  stab[hole].st->life = 0;
+  *(void **)stab[hole].st = states_free;
+  states_free = stab[hole].st;
   for (size_t cur = (hole + 1) & mask; stab[cur].handle; cur = (cur + 1) & mask) {
     size_t home = (size_t)((stab[cur].handle * 0x9e3779b97f4a7c15ULL) >> 20) & mask;
     if (((hole - home) & mask) < ((cur - home) & mask)) {
@@ -768,15 +806,22 @@ static void state_erase_at(size_t hole) {
       hole = cur;
     }
   }
-  stab[hole].handle = 0;
-  memset(&stab[hole].st, 0, sizeof(stab[hole].st));
+  stab[hole] = (struct sent){0};
   scount--;
 }
 
 static struct obj_state *state_of(struct shim_rec *r, uint32_t index) { return state_get(r->made[index].handle, 1); }
 
 void *shim_rec_new(int cmd, size_t size, uint64_t owner) {
-  struct shim_rec *r = calloc(1, size);
+  // A game makes and writes sets by the hundred each frame: their records are one block with what they copy.
+  size_t room = cmd == SHIM_vkAllocateDescriptorSets ? 128 : cmd == SHIM_vkUpdateDescriptorSets ? 896 : 0;
+  if (room) size = (size + 15) & ~(size_t)15;
+  struct shim_rec *r = room ? malloc(size + room) : calloc(1, size);
+  if (r && room) {
+    memset(r, 0, size);
+    r->dc.at = (char *)r + size;
+    r->dc.left = room;
+  }
   if (!r) {
     // whatever the driver makes now has no record to be rebuilt from, even on an error result
     recs_incomplete = 1;
@@ -806,7 +851,7 @@ static void rec_free(struct shim_rec *r) {
     for (uint32_t i = 0; i < ci->setLayoutCount; i++) layout_unneeded((uint64_t)(uintptr_t)ci->pSetLayouts[i]);
   }
   dc_free(&r->dc);
-  free(r->made);
+  if (r->cmd != SHIM_vkAllocateDescriptorSets) free(r->made);
   free(r->steer);
   free(r);
 }
@@ -853,8 +898,7 @@ static uint64_t import_ino_of(const void *chain, int *fd_out) {
 }
 
 void shim_create_begin(struct shim_rec *r) {
-  logging = 1;
-  log_count = 0;
+  log_reset(1);
   if (r && !r->dc.failed && r->cmd == SHIM_vkAllocateMemory && ((struct rec_vkAllocateMemory *)r)->pAllocateInfo)
     r->import_ino = import_ino_of(((struct rec_vkAllocateMemory *)r)->pAllocateInfo->pNext, NULL);
 }
@@ -863,7 +907,7 @@ void shim_create_begin(struct shim_rec *r) {
 static int find_alloc(uint64_t h, struct shim_steer *s) {
   for (uint32_t i = 0; i < log_count && i < log_cap; i++)
     if (h >= log_entries[i].addr && h < log_entries[i].addr + log_entries[i].size) {
-      s->ordinal = i;
+      s->ordinal = log_entries[i].ordinal;
       s->addr = log_entries[i].addr;
       s->size = log_entries[i].size;
       return 1;
@@ -1091,7 +1135,7 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
       // were, which is where the application and the loader hold the physical devices.
       r->steer = calloc(calls, sizeof(*r->steer));
       for (uint32_t i = 0; r->steer && i < calls && i < log_cap; i++) {
-        r->steer[i].ordinal = i;
+        r->steer[i].ordinal = log_entries[i].ordinal;
         r->steer[i].addr = log_entries[i].addr;
         r->steer[i].size = log_entries[i].size;
         r->nsteer++;
@@ -1124,7 +1168,8 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
     rec_free(r);
     return;
   }
-  r->made = calloc(n + calls, sizeof(*r->made));
+  if (r->cmd != SHIM_vkAllocateDescriptorSets) r->made = calloc(n + calls, sizeof(*r->made));
+  else if ((r->made = dc_alloc(&r->dc, (n + calls) * sizeof(*r->made)))) memset(r->made, 0, (n + calls) * sizeof(*r->made));
   if (!r->made) {
     shim_log("%s: no memory to record it; snapshots are off", shim_cmd_names[r->cmd]);
     recs_incomplete = 1;
@@ -1140,7 +1185,7 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
   }
   // every other allocation of the call, for handles fetched later from inside it (queues, images)
   for (uint32_t i = 0; i < calls && i < log_cap; i++) {
-    r->made[r->nmade++] = (struct shim_steer){0, i, 0, log_entries[i].addr, log_entries[i].size};
+    r->made[r->nmade++] = (struct shim_steer){0, log_entries[i].ordinal, 0, log_entries[i].addr, log_entries[i].size};
   }
   r->out = dc_alloc(&r->dc, (n ? n : 1) * sizeof(uint64_t));
   if (!r->out) recs_incomplete = 1;
@@ -1333,11 +1378,9 @@ static void pool_leave(uint64_t h) {
 
 static void pool_join(uint64_t pool, uint64_t h) {
   if (!pool || !h) return;
-  state_get(pool, 1);
-  state_get(h, 1);
-  struct obj_state *ps = state_get(pool, 0), *st = state_get(h, 0);
-  if (!ps || !st) return;
-  pool_leave(h);
+  struct obj_state *ps = state_get(pool, 1), *st = state_get(h, 1);
+  if (ps == &state_sink || st == &state_sink) return;
+  if (st->pool) pool_leave(h);
   struct obj_state *head = ps->members ? state_get(ps->members, 0) : NULL;
   if (head) head->pool_prev = h;
   st->pool = pool;
@@ -1377,10 +1420,17 @@ static void state_drop(uint64_t h, struct obj_state *st) {
 // from it, and replayed for those.
 static struct shim_rec *updates_head, *updates_tail;
 static size_t updates_count, updates_prune_at = 1024;
+static int copies_seen;
 
 static int set_written_before(uint64_t set, const struct shim_rec *r) {
   struct hent *e = set ? hget(set) : NULL;
   return e && e->rec->seq < r->seq;
+}
+
+// No other update can replace what this set's only one wrote.
+static int written_once(uint64_t set) {
+  struct obj_state *st = copies_seen ? NULL : state_get(set, 0);
+  return st && st->updates == 1;
 }
 
 static int copy_lives(const VkCopyDescriptorSet *c, const struct shim_rec *r) {
@@ -2138,7 +2188,8 @@ static int update_needed(const struct shim_rec *r) {
   const struct rec_vkUpdateDescriptorSets *u = (const struct rec_vkUpdateDescriptorSets *)r;
   for (uint32_t i = 0; i < u->descriptorWriteCount; i++) {
     const VkWriteDescriptorSet *w = &u->pDescriptorWrites[i];
-    if (set_written_before((uint64_t)(uintptr_t)w->dstSet, r) && !write_replaced(r, i, w)) return 1;
+    uint64_t set = (uint64_t)(uintptr_t)w->dstSet;
+    if (set_written_before(set, r) && (written_once(set) || !write_replaced(r, i, w))) return 1;
   }
   for (uint32_t i = 0; i < u->descriptorCopyCount; i++) {
     const VkCopyDescriptorSet *c = &u->pDescriptorCopies[i];
@@ -2178,7 +2229,7 @@ static void update_note_writes(const struct shim_rec *r, int oom, int *lost) {
     if (!write_type_comparable(w->descriptorType)) continue;
     uint64_t set = (uint64_t)(uintptr_t)w->dstSet;
     struct range_iter it;
-    if (!set_written_before(set, r) ||
+    if (!set_written_before(set, r) || written_once(set) ||
         range_begin(set, w->dstBinding, w->dstArrayElement, w->descriptorCount, &it) < 0 ||
         !written_room(w->descriptorCount))
       continue;
@@ -2190,7 +2241,7 @@ static void update_note_writes(const struct shim_rec *r, int oom, int *lost) {
 
 static int updates_prune_inner(void) {
   int has_copies = 0;
-  for (struct shim_rec *r = updates_head; r; r = r->cb_next) {
+  for (struct shim_rec *r = copies_seen ? updates_head : NULL; r; r = r->cb_next) {
     const struct rec_vkUpdateDescriptorSets *u = (const struct rec_vkUpdateDescriptorSets *)r;
     for (uint32_t i = 0; i < u->descriptorWriteCount; i++) {
       uint64_t dst = (uint64_t)(uintptr_t)u->pDescriptorWrites[i].dstSet;
@@ -2220,11 +2271,14 @@ static int updates_prune_inner(void) {
   int lost = 0;
   for (struct shim_rec *r = newest, *n; r; r = n) {
     n = r->cb_next;
-    if (!update_needed(r)) {
+    int known = r->pool && !copies_seen;
+    int died = known && r->pool->life != r->pool_life;
+    int needed = known && !r->pool->mixed;
+    if (died || (!needed && !update_needed(r))) {
       rec_free(r);
       continue;
     }
-    update_note_writes(r, oom, &lost);
+    if (!needed) update_note_writes(r, oom, &lost);
     r->cb_next = updates_head;
     updates_head = r;
     if (!updates_tail) updates_tail = r;
@@ -2293,6 +2347,8 @@ static void handle_died_inner(uint64_t h, int may_prune) {
   if (e->index < r->nmade) r->made[e->index].live = 0;
   hdel(h);
   uint64_t set_layout = st ? st->layout : 0;
+  struct obj_state *ps = st && st->pool ? state_get(st->pool, 0) : NULL;
+  if (ps) ps->mixed = 1;
   if (st) state_drop(h, st);
   VkObjectType type = shim_cmd_objtype[r->cmd];
   if (type == VK_OBJECT_TYPE_DESCRIPTOR_SET) {
@@ -2335,14 +2391,16 @@ static void pool_died_inner(uint64_t pool, int may_prune) {
     pool_mark_dying(pool);
     if (updates_prune_inner()) recs_incomplete = 1;
   }
-  for (;;) {
-    struct obj_state *ps = state_get(pool, 0);
-    uint64_t h = ps ? ps->members : 0;
-    if (!h) break;
+  struct obj_state *ps = state_get(pool, 0);
+  if (!ps) return;
+  uint64_t h = ps->members;
+  ps->members = ps->life = ps->mixed = 0;
+  while (h) {
+    struct obj_state *ms = state_get(h, 0);
+    uint64_t next = ms ? ms->pool_next : 0;
+    if (ms) ms->pool = ms->pool_prev = ms->pool_next = 0;
     handle_died_inner(h, 0);
-    pool_leave(h);
-    ps = state_get(pool, 0);
-    if (ps && ps->members == h) ps->members = 0;
+    h = next;
   }
 }
 
@@ -2618,6 +2676,24 @@ void shim_recorded(struct shim_rec *r, VkResult res) {
       break;
     case SHIM_vkUpdateDescriptorSets: {
       struct rec_vkUpdateDescriptorSets *u = (struct rec_vkUpdateDescriptorSets *)r;
+      if (u->descriptorCopyCount) copies_seen = 1;
+      uint64_t pool = 0;
+      int one_pool = 1;
+      for (uint32_t i = 0; i < u->descriptorWriteCount; i++) {
+        VkDescriptorSet set = u->pDescriptorWrites[i].dstSet;
+        if (i && set == u->pDescriptorWrites[i - 1].dstSet) continue;
+        struct obj_state *st = state_get((uint64_t)(uintptr_t)set, 0);
+        if (!st || !st->pool || (i && st->pool != pool)) one_pool = 0;
+        if (!st) continue;
+        pool = st->pool;
+        struct obj_state *ps = ++st->updates > 1 ? state_get(pool, 0) : NULL;
+        if (ps) ps->mixed = 1;
+      }
+      if (one_pool && pool && (r->pool = state_get(pool, 0))) {
+        static uint64_t lives;
+        if (!r->pool->life) r->pool->life = ++lives;
+        r->pool_life = r->pool->life;
+      }
       for (uint32_t i = 0; i < u->descriptorCopyCount; i++) {
         uint64_t src = (uint64_t)(uintptr_t)u->pDescriptorCopies[i].srcSet;
         if (src && u->pDescriptorCopies[i].descriptorCount > 0)
@@ -4087,8 +4163,7 @@ static int replay_create(struct shim_rec *r) {
                                                     : *(uint64_t *)(uintptr_t)r->made[i].handle;
   steer_plan = r->made;
   steer_count = r->nmade;
-  logging = 0;
-  log_count = 0;
+  log_reset(0);
   shim_replay(r);
   steer_plan = NULL;
   steer_count = 0;
@@ -4333,14 +4408,14 @@ static int names_gone(const struct obj_state *st, int is_secondary) {
 
 // Secondary command buffers first: a primary takes their commands as it is recorded. An ended one that names a
 // destroyed object is left unrecorded: the application may not submit it anyway. One still being recorded is
-// begun, and only the commands that name such objects are left out.
+// begun, and only the commands that name or need such objects are left out.
 static int commands_replay(void) {
   size_t unrecorded = 0, left_out = 0;
   for (int level = 1; level >= 0; level--)
     for (size_t i = 0; i < scap; i++) {
       uint64_t h = stab[i].handle;
       if (!h || !hget(h)) continue;
-      struct obj_state *st = &stab[i].st;
+      struct obj_state *st = stab[i].st;
       if (!st->begin || secondary(h) != level) continue;
       if (!st->commands) return -1;
       st->unrecorded = st->ended && names_gone(st, level);
@@ -4353,9 +4428,17 @@ static int commands_replay(void) {
         shim_log("restore: command buffer %llx did not begin: %d", (unsigned long long)h, st->begin->replay_result);
         return -1;
       }
+      int incomplete = 0, pass_missing = 0;
       for (struct shim_command *c = st->commands->first; c; c = c->next) {
-        if (shim_command_gone(c, command_gone, &c->seq)) left_out++;
-        else shim_replay_command(c);
+        int traits = shim_command_traits(c->cmd), gone = shim_command_gone(c, command_gone, &c->seq);
+        if (gone || (incomplete && (traits & SHIM_WORKS)) || (pass_missing && (traits & SHIM_NEEDS_PASS))) {
+          incomplete = 1;
+          left_out++;
+        } else {
+          shim_replay_command(c);
+        }
+        if (traits & SHIM_BEGINS_PASS) pass_missing = gone;
+        if (traits & SHIM_ENDS_PASS) pass_missing = 0;
       }
       VkResult end = st->ended ? down.vkEndCommandBuffer((VkCommandBuffer)(uintptr_t)h) : VK_SUCCESS;
       if (end < 0) {
@@ -4395,8 +4478,7 @@ static int restore(int alone) {
         uint32_t count = 0;
         steer_plan = r->steer;
         steer_count = r->nsteer;
-        logging = 0;
-        log_count = 0;
+        log_reset(0);
         down.vkEnumeratePhysicalDevices((VkInstance)(uintptr_t)r->owner, &count, NULL);
         steer_plan = NULL;
         steer_count = 0;
@@ -4467,7 +4549,7 @@ static int restore(int alone) {
   }
   libraries_drop();
   for (size_t i = 0; i < scap; i++)
-    if (stab[i].handle) shared_drop(&stab[i].st);
+    if (stab[i].handle) shared_drop(stab[i].st);
   // descriptor writes and command buffers once every object exists
   if (!failures) {
     updates_prune();

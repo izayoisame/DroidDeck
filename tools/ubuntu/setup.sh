@@ -67,16 +67,17 @@ EOF
 }
 
 install_turnip() {
-  local multiarch=/usr/lib/aarch64-linux-gnu work
+  local multiarch=/usr/lib/aarch64-linux-gnu licenses=/usr/share/licenses/dd-turnip work
   source "$here/base.env"
   work=$(mktemp -d)
-  curl -fsSL --proto '=https' --proto-redir '=https' --retry 6 --retry-delay 5 --retry-all-errors -o "$work/turnip.zip" "$DD_TURNIP_URL"
-  echo "$DD_TURNIP_SHA256  $work/turnip.zip" | sha256sum -c - >/dev/null
-  unzip -q "$work/turnip.zip" -d "$work/turnip"
+  curl -fsSL --proto '=https' --proto-redir '=https' --retry 6 --retry-delay 5 --retry-all-errors -o "$work/runtime.tar.zst" "$DD_TURNIP_SOURCE_URL"
+  echo "$DD_TURNIP_SOURCE_SHA256  $work/runtime.tar.zst" | sha256sum -c - >/dev/null
+  tar --zstd -xf "$work/runtime.tar.zst" -C "$work" ".$multiarch/libvulkan_freedreno.so" ".$licenses"
+  echo "$DD_TURNIP_LIBRARY_SHA256  $work$multiarch/libvulkan_freedreno.so" | sha256sum -c - >/dev/null
   dpkg-divert --package droiddeck-runtime --rename --divert "$multiarch/libvulkan_freedreno.so.distrib" --add "$multiarch/libvulkan_freedreno.so"
-  install -m 644 "$work/turnip/linux/libvulkan_freedreno.so" "$multiarch/libvulkan_freedreno.so"
-  mkdir -p /usr/share/licenses/dd-turnip
-  cp -r "$work/turnip/LICENSES" "$work/turnip/NOTICE" "$work/turnip/linux/meta.json" /usr/share/licenses/dd-turnip/
+  install -m 644 "$work$multiarch/libvulkan_freedreno.so" "$multiarch/libvulkan_freedreno.so"
+  mkdir -p "$licenses"
+  cp -r "$work$licenses/." "$licenses/"
   rm -rf "$work"
   if ldd "$multiarch/libvulkan_freedreno.so" 2>&1 | grep 'not found'; then
     echo "DD-Turnip needs libraries this runtime does not ship; add their packages to packages-runtime.txt" >&2
